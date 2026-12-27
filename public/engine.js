@@ -17,6 +17,7 @@ export function board(n, seed) {
       c,
       r,
       g: id,
+      tray: true,
       x: n + 0.7 + (s % n) * 1.32,
       y: Math.floor(s / n) * 1.32,
       edges: [
@@ -43,6 +44,7 @@ export function drop(b, id, x, y, locked = () => false) {
   } else {
     const near = b.find(
       (q) =>
+        !q.tray &&
         q.g >= 0 &&
         q.g !== g &&
         !locked(q.g) &&
@@ -60,11 +62,65 @@ export function drop(b, id, x, y, locked = () => false) {
       (q) =>
         q.c + dx < -0.25 ||
         q.r + dy < -0.25 ||
-        q.c + dx > 2.32 * n ||
-        q.r + dy > 1.32 * n - 0.5,
+        q.c + dx > n - 0.75 ||
+        q.r + dy > n - 0.75,
     )
   )
     return 0;
-  for (const q of group) Object.assign(q, { x: q.c + dx, y: q.r + dy, g });
+  for (const q of group)
+    Object.assign(q, { x: q.c + dx, y: q.r + dy, tray: false, g });
   return g < 0 ? group.length : 0;
+}
+
+// Returning a loose group separates it into individually selectable tray pieces.
+export function returnPieces(b, group = null, locked = () => false) {
+  for (const p of b) {
+    if (p.g < 0 || (group !== null && p.g !== group) || locked(p.g)) continue;
+    p.tray = true;
+    p.g = p.id;
+  }
+}
+
+// Reserve one distinct location per existing piece. Prefer the nearest cell
+// for pieces already on the board, even when players have stacked them.
+export function scatter(b, ids, locked = () => false) {
+  if (!Array.isArray(ids) || ids.length > b.length) return;
+  const batch = [...new Set(ids)]
+    .filter(Number.isInteger)
+    .map((id) => b[id])
+    .filter((p) => p?.tray && p.g >= 0 && !locked(p.g));
+  if (!batch.length) return;
+  const cells = b.map((p) => p.id);
+  for (const p of b) {
+    if (p.tray) continue;
+    let best = 0,
+      distance = Infinity;
+    for (const [i, id] of cells.entries()) {
+      const q = b[id],
+        d = (q.c - p.x) ** 2 + (q.r - p.y) ** 2;
+      if (d < distance) {
+        best = i;
+        distance = d;
+      }
+    }
+    cells.splice(best, 1);
+  }
+  for (let i = cells.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [cells[i], cells[j]] = [cells[j], cells[i]];
+  }
+  for (const [i, p] of batch.entries()) {
+    if (cells[i] === p.id && cells.length > 1) {
+      const j = (i + 1) % cells.length;
+      [cells[i], cells[j]] = [cells[j], cells[i]];
+    }
+  }
+  for (const [i, p] of batch.entries()) {
+    const cell = b[cells[i]];
+    p.x = cell.c;
+    p.y = cell.r;
+    p.tray = false;
+    // Even the last available piece must remain loose until the player places it.
+    if (cell === p) p.x += p.c === 0 ? 0.42 : -0.42;
+  }
 }

@@ -38,6 +38,34 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, dir
         assert page.locator("#drawer.expanded").is_visible()
         page.locator("#tray button").first.click()
         assert page.locator("#tray .chosen").count() == 1
+        page.locator("#tray button").nth(1).click()
+        assert page.inner_text("#sendPieces") == "Send to board (2)"
+        page.click("#sendPieces")
+        assert page.locator("#tray button:visible").count() == 7
+        assert page.inner_text("#progress") == "0 / 9"
+        piece = page.evaluate("JSON.parse(localStorage.solo).b.find(p => !p.tray)")
+        rect = page.locator(".stage canvas").bounding_box()
+        scale = min(rect["width"], rect["height"]) / 3.2
+        cx = rect["x"] + rect["width"] / 2
+        cy = rect["y"] + rect["height"] / 2
+        page.mouse.move(cx + (piece["x"]-1)*scale, cy + (piece["y"]-1)*scale)
+        page.mouse.down()
+        page.mouse.move(cx, page.locator("#tray").bounding_box()["y"]+30, steps=4)
+        page.mouse.up()
+        assert page.locator("#tray button:visible").count() == 8
+        page.click("#brush")
+        assert page.locator("#tray button:visible").count() == 9
+        page.evaluate("window.buzzes=[]; navigator.vibrate=ms=>buzzes.push(ms); true")
+        page.get_by_role("button", name="Piece 5", exact=True).click()
+        page.mouse.click(cx,cy)
+        page.click("#brush")
+        assert page.inner_text("#progress") == "1 / 9"
+        assert page.evaluate("buzzes") == [12]
+        page.click("#feedback")
+        page.get_by_role("button", name="Piece 1", exact=True).click()
+        page.mouse.click(cx-scale,cy-scale)
+        assert page.inner_text("#progress") == "2 / 9"
+        assert page.evaluate("buzzes") == [12]
         assert not errors, errors
         browser.close()
     server.shutdown()

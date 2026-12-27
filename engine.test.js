@@ -9,10 +9,43 @@ for (const n of sizes)
       if (p.c) assert.equal(p.edges[3], -b[p.id - 1].edges[1]);
       if (p.r) assert.equal(p.edges[0], -b[p.id - n].edges[2]);
     }
-    drop(b, 0, b[1].x - 1, b[1].y);
+    drop(b, 1, 1, 1);
+    drop(b, 0, 0, 1);
     assert.equal(b[0].g, b[1].g);
     assert.equal(drop(b, 1, 1, 0), 2);
     assert.equal(drop(b, 0, 0, 0), 0);
     for (const p of b) drop(b, p.id, p.c, p.r);
     assert.ok(b.every((p) => p.g === -1));
+  });
+
+import { scatter, returnPieces } from "./public/engine.js";
+for (const n of sizes)
+  test("Loose pieces and tray actions " + n, () => {
+    const b = board(n, 123);
+    scatter(
+      b,
+      b.map((p) => p.id),
+    );
+    assert.equal(new Set(b.map((p) => [p.x, p.y].join())).size, b.length);
+    assert.ok(
+      b.every((p) => !p.tray && p.g === p.id && (p.x !== p.c || p.y !== p.r)),
+    );
+    returnPieces(b);
+    assert.ok(b.every((p) => p.tray));
+    assert.equal(drop(b, 0, 0, 0), 1);
+    scatter(b, [0, 1, 1, 2, 3, -1], (g) => g === 3);
+    assert.deepEqual(
+      b.filter((p) => !p.tray).map((p) => p.id),
+      [0, 1, 2],
+    );
+    returnPieces(b, null, (g) => g === 2);
+    assert.equal(b[0].g, -1);
+    assert.equal(b[2].tray, false);
+    assert.equal(b[1].tray, true);
+    returnPieces(b);
+    drop(b, 1, 1, 1);
+    drop(b, 2, 2, 1);
+    assert.equal(b[1].g, b[2].g);
+    returnPieces(b, b[1].g);
+    assert.ok(b.slice(1).every((p) => p.tray && p.g === p.id));
   });

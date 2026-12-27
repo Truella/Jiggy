@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { WebSocketServer } from "ws";
-import { board, drop, sizes } from "./public/engine.js";
+import { board, drop, sizes, scatter, returnPieces } from "./public/engine.js";
 const rooms = new Map();
 const server = createServer(async (req, res) => {
   let file = req.url.split("?")[0].slice(1) || "index.html";
@@ -236,20 +236,30 @@ sockets.on("connection", (ws) => {
         if (q !== p && q.ws && q.ws.bufferedAmount < 65536) q.ws.send(data);
       return;
     }
+    const lockKey = (g) =>
+      (r.mode === "Together" ? "all" : r.players.indexOf(p)) + ":" + g;
+    const locked = (g) => r.locks.has(lockKey(g));
+    if (m.type === "sweep" || m.type === "scatter") {
+      if (m.type === "sweep") returnPieces(p.b, null, locked);
+      else scatter(p.b, m.id, locked);
+      sync(r, p);
+      return;
+    }
     const piece = Number.isInteger(m.id) && p.b[m.id];
     if (!piece || piece.g < 0) return;
     const g = piece.g,
-      key = (r.mode === "Together" ? "all" : r.players.indexOf(p)) + ":" + g;
+      key = lockKey(g);
     if (m.type === "grab" && !r.locks.has(key)) {
       release(r, p);
       r.locks.set(key, { player: p, g, until: now + 15000 });
     } else if (
-      m.type === "drop" &&
+      ["drop", "return", "cancel"].includes(m.type) &&
       r.locks.get(key)?.player === p &&
       r.locks.get(key).until > now
     ) {
       release(r, p);
-      p.score += drop(p.b, m.id, m.x, m.y, (k) => r.locks.has("all:" + k));
+      if (m.type === "return") returnPieces(p.b, g);
+      if (m.type === "drop") p.score += drop(p.b, m.id, m.x, m.y, locked);
       if (p.b.every((q) => q.g < 0)) r.done = now;
     } else return;
     sync(r, p);

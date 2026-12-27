@@ -12,10 +12,14 @@ def inspect(p):
  p.reload()
 def points(p,pc):
  r=p.locator('.stage canvas').bounding_box()
- w,h=r['width'],r['height']
- s=min(w/8.36,h/4.76)
- x=r['x']+w/2-s*3.68+s/2
- y=r['y']+h/2-s*1.82+s/2
+ s=min(r['width'],r['height'])/3.2
+ x=r['x']+r['width']/2-s
+ y=r['y']+r['height']/2-s
+ if pc['tray']:
+  btn=p.get_by_role('button',name='Piece '+str(pc['id']+1),exact=True)
+  btn.scroll_into_view_if_needed()
+  box=btn.bounding_box()
+  return box['x']+box['width']/2,box['y']+box['height']/2,x+s*pc['c'],y+s*pc['r']
  return x+s*pc['x'],y+s*pc['y'],x+s*pc['c'],y+s*pc['r']
 def drag(p,pc):
  x,y,X,Y=points(p,pc)
@@ -35,13 +39,20 @@ for mode in ['Together','Race','Timed']:
  pcs=a.evaluate('pieces')
  assert pcs==b.evaluate('pieces')
  if mode=='Together':
-  x,y,*_=points(a,pcs[0]);a.mouse.move(x,y);a.mouse.down()
+  a.click('#expand')
+  for k in (1,2):
+   a.get_by_role('button',name='Piece '+str(k),exact=True).click()
+  a.click('#sendPieces')
+  b.wait_for_function('!pieces[0].tray && !pieces[1].tray')
+  x,y,*_=points(a,a.evaluate('pieces[0]'));a.mouse.move(x,y);a.mouse.down()
   b.wait_for_function('msg.locks.length===1')
   a.wait_for_timeout(100);a.mouse.move(x+20,y)
   b.wait_for_function('window.remote?.id===0')
   a.mouse.move(x,y)
-  drag(b,pcs[0]);a.mouse.up()
+  b.mouse.move(x,y);b.mouse.down();b.mouse.up();a.mouse.up()
   b.wait_for_function('msg.locks.length===0')
+  b.click('#brush')
+  a.wait_for_function('pieces.every(p=>p.tray)')
   assert b.evaluate('msg.scores[1].score')==0
   b.evaluate('peer.close()')
   a.wait_for_function('!msg.scores[1].online')
@@ -71,6 +82,7 @@ p.goto('http://localhost:3000')
 p.locator('.card').first.tap()
 pcs=p.evaluate("""async()=>{const {board}=await import('/engine.js');Date.now=()=>12345;return board(3,12345)}""")
 p.tap('#solo')
+p.evaluate('Date.now=()=>137345')
 cdp=p.context.new_cdp_session(p)
 for pc in pcs:
  r=p.locator('.stage canvas').bounding_box()
@@ -85,6 +97,8 @@ for pc in pcs:
   cdp.send('Input.dispatchTouchEvent',dict(type=typ,touchPoints=pts))
 print(p.inner_text('#progress'))
 p.wait_for_selector('#result',timeout=3000)
+assert '2 min 05 sec' in p.inner_text('#details')
+assert p.evaluate('JSON.parse(localStorage["times:12:3"]).Solo.best')==125
 p.goto('http://localhost:3000')
 p.locator('.card').first.tap()
 p.get_by_role('button',name='400',exact=True).tap()
@@ -94,10 +108,10 @@ assert p.locator('#tray button').count()==400
 p.tap('#edges')
 assert p.locator('#tray button:visible').count()==76
 p.tap('#shuffle')
-p.tap('#guide')
+p.tap('#brush')
 p.tap('#reference')
-p.wait_for_selector('dialog .art')
-p.tap('#close')
+p.wait_for_selector('#picture .art')
+p.tap('#picture button')
 assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
 print('400-piece tray and mobile controls ok')
 browser.close()

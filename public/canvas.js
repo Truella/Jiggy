@@ -37,13 +37,44 @@ export function mount(state, playing, move) {
     cursors = new Map();
   let selected,
     edges = false,
-    guide = true,
     last = 0;
   const ids = b
     .slice()
     .sort((a, b) => a.y - b.y || a.x - b.x)
     .map((p) => p.id);
   const thumbs = new Map();
+  const batch = new Set(),
+    drawer = $("#drawer"),
+    submit = $("#sendPieces");
+  const expanded = () => drawer.classList.contains("expanded");
+  $("#expand").onclick = () => {
+    drawer.classList.toggle("expanded");
+    $("#expand").setAttribute("aria-expanded", expanded());
+    $("#expand").ariaLabel = expanded()
+      ? "Collapse piece tray"
+      : "Expand piece tray";
+    batch.clear();
+    selected = undefined;
+    refresh();
+  };
+  submit.onclick = () => {
+    if (!playing() || !batch.size) return;
+    const selection = [...batch];
+    $("#expand").click();
+    fit();
+    move("scatter", selection);
+  };
+  $("#brush").onclick = () => {
+    if (!playing() || drag) return;
+    selected = undefined;
+    batch.clear();
+    if (edges) $("#edges").click();
+    if (expanded()) $("#expand").click();
+    move("sweep");
+    fit();
+    tray.scrollLeft = 0;
+  };
+
   function populate() {
     for (const id of ids) {
       const p = b[id],
@@ -59,8 +90,10 @@ export function mount(state, playing, move) {
       button.append(preview);
       button.onclick = () => {
         if (!playing()) return;
-        selected = selected === id ? undefined : id;
-        if ($("#drawer").classList.contains("expanded")) $("#expand").click();
+        if (expanded()) {
+          if (batch.has(id)) batch.delete(id);
+          else batch.add(id);
+        } else selected = selected === id ? undefined : id;
         refresh();
       };
       // Vertical drags place a piece while horizontal swipes scroll the tray.
@@ -85,6 +118,8 @@ export function mount(state, playing, move) {
         const q = state().b[id];
         if (
           !sliding &&
+          tray.scrollWidth > tray.clientWidth &&
+          e.clientY >= tray.getBoundingClientRect().top &&
           (swiping ||
             (Math.abs(from.x - e.clientX) > 8 &&
               Math.abs(from.x - e.clientX) >
@@ -96,6 +131,7 @@ export function mount(state, playing, move) {
         }
         if (!sliding) {
           if (from.y - e.clientY < 8 || drag) return;
+          swiping = false;
           sliding = true;
           selected = undefined;
           drag = { p: q, id: e.pointerId, g: q.g, dx: 0, dy: 0 };
@@ -118,7 +154,7 @@ export function mount(state, playing, move) {
         const cancel =
           e.type === "pointercancel" ||
           e.clientY >= canvas.getBoundingClientRect().bottom;
-        move("drop", id, p.x + (cancel ? 0 : dx), p.y + (cancel ? 0 : dy));
+        move(cancel ? "cancel" : "drop", id, p.x + dx, p.y + dy);
         draw();
       };
       button.addEventListener(
@@ -141,19 +177,19 @@ export function mount(state, playing, move) {
     const { b, locks } = state();
     for (const [id, button] of thumbs) {
       const p = b[id];
-      button.hidden = p.g < 0 || (edges && !p.edges.includes(0));
+      button.hidden = !p.tray || p.g < 0 || (edges && !p.edges.includes(0));
       button.disabled = locks.includes(p.g);
       if ((button.hidden || button.disabled) && selected === id)
         selected = undefined;
-      button.classList.toggle("chosen", id === selected);
+      if (button.hidden || button.disabled) batch.delete(id);
+      const chosen = expanded() ? batch.has(id) : id === selected;
+      button.classList.toggle("chosen", chosen);
+      button.setAttribute("aria-pressed", chosen);
     }
+    submit.hidden = !batch.size;
+    submit.textContent = "Send to board (" + batch.size + ")";
     draw();
   }
-  $("#guide").onclick = (e) => {
-    guide = !guide;
-    e.currentTarget.setAttribute("aria-pressed", guide);
-    draw();
-  };
   $("#edges").onclick = (e) => {
     edges = !edges;
     e.currentTarget.setAttribute("aria-pressed", edges);
@@ -210,27 +246,15 @@ export function mount(state, playing, move) {
       d = devicePixelRatio;
     canvas.width = w * d;
     canvas.height = h * d;
-    if (w < 700) {
-      scale = (zoom * Math.min(w, h)) / (n + 0.2);
-      left = (w - scale * n) / 2 + ox;
-      top = (h - scale * n) / 2 + oy;
-    } else {
-      scale = zoom * Math.min(w / (2.32 * n + 1.4), h / (1.32 * n + 0.8));
-      left = w / 2 - (scale * (2.32 * n + 0.4)) / 2 + ox;
-      top = h / 2 - (scale * (1.32 * n - 0.32)) / 2 + oy;
-    }
+    scale = (zoom * Math.min(w, h)) / (n + 0.2);
+    left = (w - scale * n) / 2 + ox;
+    top = (h - scale * n) / 2 + oy;
     ctx.scale(d, d);
     ctx.translate(left, top);
     ctx.scale(scale, scale);
     ctx.fillStyle = "#c6bdd8";
     ctx.fillRect(0, 0, n, n);
-    ctx.globalAlpha = guide ? 0.24 : 0;
-    ctx.drawImage(tile, 0, 0, n, n);
-    ctx.globalAlpha = 1;
     ctx.lineWidth = 1 / scale;
-    ctx.strokeStyle = "#30205424";
-    for (let i = 0; i < n; i++)
-      for (let j = 0; j < n; j++) ctx.strokeRect(i, j, 1, 1);
     const owners = new Map(state().owners);
     const z = (p) => (p.g < 0 ? 0 : p.g === drag?.g || owners.has(p.g) ? 2 : 1);
     order = b.slice().sort((a, b) => z(a) - z(b));
@@ -239,7 +263,7 @@ export function mount(state, playing, move) {
         remote = cursors.get(owner);
       const held = remote && b[remote.id]?.g === p.g ? b[remote.id] : null;
       const active = p.g === drag?.g && !locks.includes(p.g);
-      if (w < 700 && p.x >= n && !active && !held) continue;
+      if (p.tray && !active && !held) continue;
       ctx.save();
       ctx.translate(
         p.x + (active ? drag.dx : held ? remote.x - held.x : 0),
@@ -303,7 +327,7 @@ export function mount(state, playing, move) {
     change(e.deltaY > 0 ? 0.88 : 1.14);
   };
   canvas.onpointerdown = (e) => {
-    if (drag || !playing()) return;
+    if (drag || !playing() || expanded()) return;
     canvas.setPointerCapture(e.pointerId);
     const x = (e.offsetX - left) / scale,
       y = (e.offsetY - top) / scale;
@@ -317,6 +341,7 @@ export function mount(state, playing, move) {
     }
     const p = order.findLast(
       (q) =>
+        !q.tray &&
         q.g >= 0 &&
         !state().locks.includes(q.g) &&
         Math.abs(q.x + 0.5 - x) < 0.54 &&
@@ -352,6 +377,10 @@ export function mount(state, playing, move) {
     if (drag.p) {
       drag.dx = x / scale;
       drag.dy = y / scale;
+      drawer.classList.toggle(
+        "returning",
+        e.clientY >= drawer.getBoundingClientRect().top,
+      );
       if (performance.now() - last > 55) {
         last = performance.now();
         move("cursor", drag.p.id, drag.p.x + drag.dx, drag.p.y + drag.dy);
@@ -366,8 +395,51 @@ export function mount(state, playing, move) {
     if (drag?.id !== e.pointerId) return;
     const { p, dx, dy } = drag;
     drag = null;
-    if (p) move("drop", p.id, p.x + dx, p.y + dy);
+    drawer.classList.remove("returning");
+    if (p) {
+      const action =
+        e.type === "pointercancel"
+          ? "cancel"
+          : e.clientY >= drawer.getBoundingClientRect().top
+            ? "return"
+            : "drop";
+      if (action === "return" && edges) $("#edges").click();
+      move(action, p.id, p.x + dx, p.y + dy);
+    }
     draw();
+  };
+  // The reference floats over the board without blocking play.
+  const picture = $("#picture");
+  const togglePicture = () => {
+    picture.hidden = !picture.hidden;
+    $("#reference").setAttribute("aria-pressed", !picture.hidden);
+  };
+  $("#reference").onclick = picture.querySelector("button").onclick =
+    togglePicture;
+  let anchor;
+  picture.onpointerdown = (e) => {
+    if (e.target.closest("button")) return;
+    picture.setPointerCapture(e.pointerId);
+    anchor = [e.clientX - picture.offsetLeft, e.clientY - picture.offsetTop];
+  };
+  picture.onpointermove = (e) => {
+    if (!picture.hasPointerCapture(e.pointerId) || !anchor) return;
+    picture.style.left =
+      Math.max(
+        0,
+        Math.min(
+          canvas.clientWidth - picture.offsetWidth,
+          e.clientX - anchor[0],
+        ),
+      ) + "px";
+    picture.style.top =
+      Math.max(
+        0,
+        Math.min(
+          canvas.clientHeight - picture.offsetHeight,
+          e.clientY - anchor[1],
+        ),
+      ) + "px";
   };
   const observer = new ResizeObserver(draw);
   observer.observe(canvas);
@@ -381,11 +453,16 @@ export function mount(state, playing, move) {
     draw();
   };
   refresh.destroy = () => {
+    picture.querySelector(".art")?.remove();
+    picture.hidden = true;
+    picture.removeAttribute("style");
+    $("#reference").setAttribute("aria-pressed", false);
     image.onload = null;
     observer.disconnect();
     tray.replaceChildren();
     for (const c of cursors.values()) clearTimeout(c.timer);
-    $("#guide").setAttribute("aria-pressed", true);
+    drawer.classList.remove("returning");
+    submit.hidden = true;
     $("#edges").setAttribute("aria-pressed", false);
   };
   return refresh;

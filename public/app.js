@@ -1,6 +1,6 @@
 import endpoint from "./endpoint.js";
 import { roster, lobby, podium } from "./room.js";
-import { board, drop, sizes } from "./engine.js";
+import { board, drop, sizes, returnPieces, scatter } from "./engine.js";
 import { mount } from "./canvas.js";
 const $ = (s) => document.querySelector(s);
 const names = [
@@ -154,7 +154,7 @@ if (!endpoint) $("#join").hidden = true;
 for (const [id, label, symbol] of [
   ["shuffle", "Shuffle tray", "shuffle"],
   ["edges", "Edge pieces", "frame"],
-  ["guide", "Show guide", "image"],
+  ["brush", "Return loose pieces to tray", "brush-cleaning"],
   ["reference", "View picture", "eye"],
   ["minus", "Zoom out", "zoom-out"],
   ["plus", "Zoom in", "zoom-in"],
@@ -166,17 +166,10 @@ for (const [id, label, symbol] of [
   button.id = id;
   button.title = button.ariaLabel = label;
   button.innerHTML = icon(symbol);
-  if (["edges", "guide", "feedback"].includes(id))
-    button.setAttribute("aria-pressed", id === "guide");
+  if (["edges", "reference", "feedback"].includes(id))
+    button.setAttribute("aria-pressed", false);
   $("#tools").append(button);
 }
-$("#expand").onclick = () => {
-  const expanded = $("#drawer").classList.toggle("expanded");
-  $("#expand").setAttribute("aria-expanded", expanded);
-  $("#expand").ariaLabel = expanded
-    ? "Collapse piece tray"
-    : "Expand piece tray";
-};
 const dialog = $("dialog");
 function modal(html) {
   $("#content").innerHTML = html;
@@ -185,7 +178,7 @@ function modal(html) {
 $("#close").onclick = () => dialog.close();
 $("#help").onclick = () =>
   modal(
-    "<h2>How to play</h2><p>Pick a picture and a grid size. Drag each piece onto its spot in the faded picture, or join matching neighbors. Use + and − to zoom.</p><p>Choose Together for a shared puzzle, Race to finish first, or Timed for a timed contest. Share your room code with friends.</p>",
+    "<h2>How to play</h2><p>Pick a picture and a grid size. Drag pieces onto the blank board. Use the eye for a movable reference. Expand the tray to select several pieces and send them to the board. Drag a loose piece back to the tray or use the brush to return all loose pieces.</p><p>Choose Together for a shared puzzle, Race to finish first, or Timed for a timed contest. Share your room code with friends.</p>",
   );
 dialog.oncancel = (e) => {
   if (socket && !view) location.href = "/";
@@ -193,6 +186,12 @@ dialog.oncancel = (e) => {
 $("#help").ariaLabel = "How to play";
 const nickname =
   '<input id=nick placeholder="Nickname (optional)" maxlength=18>';
+function duration(seconds) {
+  const s = Math.floor(seconds);
+  return (
+    Math.floor(s / 60) + " min " + String(s % 60).padStart(2, "0") + " sec"
+  );
+}
 function setup(img) {
   const photo = photos[img - 12];
   const credit = photo
@@ -215,7 +214,7 @@ function setup(img) {
       art(img) +
       "<small>" +
       credit +
-      "</small><h3>Choose pieces</h3><div id=sizes></div><button id=solo class=primary>Play solo</button></div><div id=roomOptions hidden>" +
+      "</small><h3>Choose pieces</h3><div id=sizes></div><small id=record></small><button id=solo class=primary>Play solo</button></div><div id=roomOptions hidden>" +
       nickname +
       '<select id=mode aria-label="Multiplayer mode"><option>Together</option><option>Race</option><option value=Timed>Timed</option></select><button id=create>Create room</button></div>',
   );
@@ -225,12 +224,25 @@ function setup(img) {
       e.target.src = "thumb" + img + ".webp";
     };
   let size = 3;
+  function showRecord() {
+    const records = JSON.parse(
+      localStorage.getItem("times:" + img + ":" + size) || "{}",
+    );
+    $("#record").textContent = Object.entries(records)
+      .map(
+        ([mode, r]) =>
+          mode + " · Last " + duration(r.last) + " · Best " + duration(r.best),
+      )
+      .join(" / ");
+  }
+  showRecord();
   for (const n of sizes) {
     const choice = document.createElement("button");
     choice.textContent = n * n;
     choice.setAttribute("aria-pressed", n === size);
     choice.onclick = () => {
       size = n;
+      showRecord();
       for (const b of $("#sizes").children)
         b.setAttribute("aria-pressed", choice === b);
     };
@@ -336,6 +348,14 @@ function connect(options, name = $("#nick").value) {
 function update(m) {
   if (!m.b) m.b = state.b;
   state = m;
+  if (m.mode === "Solo" && !view) {
+    // Migrate positions saved before the tray had explicit membership.
+    for (const p of m.b)
+      if (p.tray === undefined) {
+        p.tray = p.g >= 0 && (p.x > m.n - 0.75 || p.y > m.n - 0.75);
+        if (p.tray) p.g = p.id;
+      }
+  }
   if (m.mode === "Solo") {
     if (m.done) localStorage.removeItem("solo");
     else
@@ -364,13 +384,19 @@ function update(m) {
     if ($("#drawer").classList.contains("expanded")) $("#expand").click();
     dialog.close();
     $("#close").onclick = () => dialog.close();
+    $("#picture").insertAdjacentHTML("beforeend", art(m.img));
+    lastPlaced = m.b.filter((p) => p.g < 0).length;
     view = mount(
       () => state,
       () => Date.now() + offset >= state.start && !state.done,
       (type, id, x, y) => {
         if (socket && (type !== "cursor" || state.mode === "Together"))
           send({ type, id, x, y });
-        else if (type === "drop") {
+        else if (type === "sweep" || type === "scatter" || type === "return") {
+          if (type === "scatter") scatter(state.b, id);
+          else returnPieces(state.b, type === "return" ? state.b[id].g : null);
+          update(state);
+        } else if (type === "drop") {
           drop(state.b, id, x, y);
           if (state.b.every((p) => p.g < 0)) state.done = Date.now();
           update(state);
@@ -379,21 +405,20 @@ function update(m) {
     );
   }
   view();
-  $("#reference").onclick = () =>
-    modal(art(m.img) + "<h2>" + names[m.img] + "</h2>");
+
   const placed = m.b.filter((p) => p.g < 0).length;
   if (placed > lastPlaced && lastPlaced >= 0 && feedback) {
     if (audio) {
       const sound = audio.createOscillator(),
         gain = audio.createGain();
-      sound.frequency.value = 720;
-      gain.gain.value = 0.06;
+      sound.frequency.value = 560;
+      gain.gain.value = 0.035;
       gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.12);
       sound.connect(gain).connect(audio.destination);
       sound.start();
       sound.stop(audio.currentTime + 0.12);
     }
-    navigator.vibrate?.(20);
+    navigator.vibrate?.(12);
   }
   lastPlaced = placed;
   const count = m.b.filter((p) => p.g < 0).length;
@@ -411,9 +436,15 @@ function update(m) {
       : "Puzzle complete!";
     if (["Race", "Timed"].includes(m.mode)) $("#details").before(podium(m));
     roster($("#details"), m);
-    $("#details").prepend(
-      Math.floor((m.done - m.start) / 1000) + "s · " + count + " pieces",
-    );
+    const elapsed = (m.done - m.start) / 1000;
+    $("#details").prepend(duration(elapsed) + " · " + count + " pieces");
+    if (count === m.b.length) {
+      const key = "times:" + m.img + ":" + m.n;
+      const records = JSON.parse(localStorage.getItem(key) || "{}");
+      const best = Math.min(records[m.mode]?.best ?? Infinity, elapsed);
+      records[m.mode] = { last: elapsed, best };
+      localStorage.setItem(key, JSON.stringify(records));
+    }
     if (m.code && m.me === m.scores.findIndex((p) => p.online)) {
       const again = document.createElement("button");
       again.textContent = "Rematch";
@@ -443,16 +474,23 @@ function tick() {
 setInterval(tick, 200);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 
-let feedback = false,
+let feedback = localStorage.feedback !== "off",
   audio,
   lastPlaced = -1;
+function unlockSound() {
+  if (!feedback || !window.AudioContext) return;
+  audio ??= new AudioContext();
+  if (audio.state === "suspended") audio.resume();
+}
+document.addEventListener("click", () => {
+  if (view) unlockSound();
+});
+$("#game").addEventListener("pointerdown", unlockSound);
+$("#feedback").setAttribute("aria-pressed", feedback);
 $("#feedback").onclick = (e) => {
   feedback = !feedback;
+  localStorage.feedback = feedback ? "on" : "off";
   e.currentTarget.setAttribute("aria-pressed", feedback);
-  if (feedback && window.AudioContext) {
-    audio ??= new AudioContext();
-    audio.resume();
-  }
 };
 $("#full").hidden = !document.fullscreenEnabled;
 $("#full").onclick = () =>
