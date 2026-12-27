@@ -73,14 +73,21 @@ pcs=p.evaluate("""async()=>{const {board}=await import('/engine.js');Date.now=()
 p.tap('#solo')
 cdp=p.context.new_cdp_session(p)
 for pc in pcs:
- x,y,X,Y=points(p,pc)
+ r=p.locator('.stage canvas').bounding_box()
+ s=min(r['width'],r['height'])/3.2
+ X=r['x']+r['width']/2+s*(pc['c']-1)
+ Y=r['y']+r['height']/2+s*(pc['r']-1)
+ button=p.get_by_role('button',name='Piece '+str(pc['id']+1),exact=True)
+ button.scroll_into_view_if_needed()
+ box=button.bounding_box()
+ x,y=box['x']+box['width']/2,box['y']+box['height']/2
  for typ,pts in [('touchStart',[dict(x=x,y=y)]),('touchMove',[dict(x=X,y=Y)]),('touchEnd',[])]:
   cdp.send('Input.dispatchTouchEvent',dict(type=typ,touchPoints=pts))
 print(p.inner_text('#progress'))
 p.wait_for_selector('#result',timeout=3000)
 p.goto('http://localhost:3000')
 p.locator('.card').first.tap()
-p.select_option('#size','20')
+p.get_by_role('button',name='400',exact=True).tap()
 p.tap('#solo')
 p.wait_for_selector('#tray button')
 assert p.locator('#tray button').count()==400

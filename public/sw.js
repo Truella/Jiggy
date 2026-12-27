@@ -1,4 +1,4 @@
-const name = "jiggy-v3";
+const name = "jiggy-v4";
 self.oninstall = (e) =>
   e.waitUntil(
     caches
@@ -6,6 +6,14 @@ self.oninstall = (e) =>
       .then((c) =>
         c.addAll([
           "/",
+          "/photos.js",
+          ...Array.from(
+            { length: 48 },
+            (_, i) => "/thumb" + (12 + i) + ".webp",
+          ),
+          ..."book-open calendar-days chevron-up arrow-left eye frame shuffle volume-2 maximize image play zoom-in zoom-out layout-grid scan"
+            .split(" ")
+            .map((i) => "/" + i + ".svg"),
           "/style.css",
           "/app.js",
           "/room.js",
@@ -25,11 +33,39 @@ self.oninstall = (e) =>
         ]),
       ),
   );
-self.onfetch = (e) => {
-  if (e.request.method === "GET")
-    e.respondWith(
-      fetch(e.request).catch(() =>
-        caches.open(name).then((c) => c.match(e.request)),
+self.onactivate = (e) =>
+  e.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith("jiggy-") && key !== name)
+            .map((key) => caches.delete(key)),
+        ),
       ),
-    );
+  );
+self.onfetch = (e) => {
+  const { request } = e;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== location.origin) return;
+  e.respondWith(
+    (async () => {
+      const cache = await caches.open(name);
+      const photo = /^\/photo(\d+)\.webp$/.exec(url.pathname);
+      try {
+        const res = await fetch(request);
+        if (res.ok) {
+          if (photo) await cache.put(request, res.clone()).catch(() => {});
+          return res;
+        }
+        if (!photo) return res;
+      } catch {}
+      return (
+        (await cache.match(request)) ||
+        (photo && (await cache.match("/thumb" + photo[1] + ".webp"))) ||
+        Response.error()
+      );
+    })(),
+  );
 };

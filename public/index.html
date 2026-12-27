@@ -12,56 +12,62 @@
   <body>
     <header>
       <nav>
-        <a href="/" class="brand"><i style="--i: url(puzzle.svg)"></i>Jiggy</a
-        ><button id="help">
-          <i style="--i: url(circle-help.svg)"></i
-          ><span>How to play</span></button
-        ><button id="join" class="primary">
+        <a href="/" class="brand"><i style="--i: url(puzzle.svg)"></i>Jiggy</a>
+        <div id="tabs">
+          <button id="library">
+            <i style="--i: url(book-open.svg)"></i>Library
+          </button>
+          <button id="daily">
+            <i style="--i: url(calendar-days.svg)"></i>Daily
+          </button>
+          <button id="mine">
+            <i style="--i: url(heart.svg)"></i>My puzzles
+          </button>
+        </div>
+        <button id="help"><i style="--i: url(circle-help.svg)"></i></button>
+        <button id="join" class="primary">
           <i style="--i: url(users-round.svg)"></i>Join room
         </button>
       </nav>
     </header>
     <main>
       <section id="home">
-        <h1>
-          Pick a puzzle<svg viewBox="0 0 50 50">
-            <path
-              d="M7 21L13 6M18 29L37 14M24 41L43 39"
-              fill="none"
-              stroke="#ff8943"
-              stroke-width="6"
-              stroke-linecap="round"
-            />
-          </svg>
-        </h1>
-        <p>Play solo, team up with friends, or race the clock.</p>
-        <div id="filters"></div>
+        <button id="feature"></button>
+        <div class="heading">
+          <h1>Library</h1>
+          <span id="total"></span>
+        </div>
+        <div class="strip">
+          <div id="filters"></div>
+          <button id="allcats" aria-label="All categories">
+            <i style="--i: url(layout-grid.svg)"></i>
+          </button>
+        </div>
         <div id="grid"></div>
       </section>
       <section id="game" hidden>
         <div id="bar">
-          <b id="title"></b><span id="progress"></span><span id="time"></span
-          ><button id="minus">−</button><button id="plus">+</button
-          ><button id="fit">Fit</button>
+          <a href="/" aria-label="Back to library"
+            ><i style="--i: url(arrow-left.svg)"></i
+          ></a>
+          <b id="title"></b><span id="progress"></span><span id="time"></span>
+          <div id="tools"></div>
         </div>
-        <div id="tools">
-          <button id="guide" aria-pressed="true">Guide</button
-          ><button id="reference">Picture</button
-          ><button id="edges" aria-pressed="false">Edges</button
-          ><button id="shuffle">Shuffle tray</button
-          ><button id="feedback" aria-pressed="false">Sound + buzz</button
-          ><button id="full">Fullscreen</button>
-        </div>
+        <div id="scores"></div>
         <div class="stage">
           <canvas></canvas>
           <div id="countdown" hidden></div>
         </div>
-        <div id="tray"></div>
-        <div id="scores"></div>
-        <small
-          >Drag pieces or select a tray piece and tap its spot. Drag empty space
-          to pan.</small
-        >
+        <div id="drawer">
+          <button
+            id="expand"
+            aria-label="Expand piece tray"
+            aria-expanded="false"
+          >
+            <i style="--i: url(chevron-up.svg)"></i>
+          </button>
+          <div id="tray"></div>
+        </div>
       </section>
     </main>
     <dialog>

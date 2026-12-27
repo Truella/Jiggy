@@ -60,8 +60,78 @@ export function mount(state, playing, move) {
       button.onclick = () => {
         if (!playing()) return;
         selected = selected === id ? undefined : id;
+        if ($("#drawer").classList.contains("expanded")) $("#expand").click();
         refresh();
       };
+      // Vertical drags place a piece while horizontal swipes scroll the tray.
+      let from,
+        swiping = false,
+        sliding = false;
+      button.onpointerdown = (e) => {
+        if (
+          !playing() ||
+          drag ||
+          button.disabled ||
+          $("#drawer").classList.contains("expanded")
+        )
+          return;
+        button.setPointerCapture(e.pointerId);
+        from = { x: e.clientX, y: e.clientY, scroll: tray.scrollLeft };
+        swiping = false;
+        sliding = false;
+      };
+      button.onpointermove = (e) => {
+        if (!from || !button.hasPointerCapture(e.pointerId)) return;
+        const q = state().b[id];
+        if (
+          !sliding &&
+          (swiping ||
+            (Math.abs(from.x - e.clientX) > 8 &&
+              Math.abs(from.x - e.clientX) >
+                1.5 * Math.abs(from.y - e.clientY)))
+        ) {
+          swiping = true;
+          tray.scrollLeft = from.scroll + from.x - e.clientX;
+          return;
+        }
+        if (!sliding) {
+          if (from.y - e.clientY < 8 || drag) return;
+          sliding = true;
+          selected = undefined;
+          drag = { p: q, id: e.pointerId, g: q.g, dx: 0, dy: 0 };
+          move("grab", id);
+        }
+        const rect = canvas.getBoundingClientRect();
+        drag.dx = (e.clientX - rect.left - left) / scale - 0.5 - q.x;
+        drag.dy = (e.clientY - rect.top - top) / scale - 0.5 - q.y;
+        if (performance.now() - last > 55) {
+          last = performance.now();
+          move("cursor", id, q.x + drag.dx, q.y + drag.dy);
+        }
+        draw();
+      };
+      button.onpointerup = button.onpointercancel = (e) => {
+        from = null;
+        if (!sliding || drag?.id !== e.pointerId) return;
+        const { p, dx, dy } = drag;
+        drag = null;
+        const cancel =
+          e.type === "pointercancel" ||
+          e.clientY >= canvas.getBoundingClientRect().bottom;
+        move("drop", id, p.x + (cancel ? 0 : dx), p.y + (cancel ? 0 : dy));
+        draw();
+      };
+      button.addEventListener(
+        "click",
+        (e) => {
+          if (sliding || swiping) {
+            swiping = false;
+            e.stopImmediatePropagation();
+            sliding = false;
+          }
+        },
+        true,
+      );
       thumbs.set(id, button);
       tray.append(button);
     }
@@ -100,24 +170,31 @@ export function mount(state, playing, move) {
   const image = new Image();
   const paths = b.map((p) => outline(p.edges));
   const tile = document.createElement("canvas");
-  tile.width = tile.height = 358;
   image.onload = () => {
+    const photo = img >= 12;
+    const side = photo ? image.naturalWidth : 358;
+    tile.width = tile.height = side;
     tile
       .getContext("2d")
       .drawImage(
         image,
-        (img % 3) * 362 + 2,
-        Math.floor(img / 3) * 362 + 2,
-        358,
-        358,
+        photo ? 0 : (img % 3) * 362 + 2,
+        photo ? 0 : Math.floor(img / 3) * 362 + 2,
+        side,
+        side,
         0,
         0,
-        358,
-        358,
+        side,
+        side,
       );
     populate();
   };
-  image.src = "gallery.webp";
+  if (img >= 12)
+    image.onerror = () => {
+      image.onerror = null;
+      image.src = "thumb" + img + ".webp";
+    };
+  image.src = img >= 12 ? "photo" + img + ".webp" : "gallery.webp";
   let zoom = 1,
     ox = 0,
     oy = 0,
@@ -133,17 +210,25 @@ export function mount(state, playing, move) {
       d = devicePixelRatio;
     canvas.width = w * d;
     canvas.height = h * d;
-    scale = zoom * Math.min(w / (2.32 * n + 1.4), h / (1.32 * n + 0.8));
-    left = w / 2 - (scale * (2.32 * n + 0.4)) / 2 + ox;
-    top = h / 2 - (scale * (1.32 * n - 0.32)) / 2 + oy;
+    if (w < 700) {
+      scale = (zoom * Math.min(w, h)) / (n + 0.2);
+      left = (w - scale * n) / 2 + ox;
+      top = (h - scale * n) / 2 + oy;
+    } else {
+      scale = zoom * Math.min(w / (2.32 * n + 1.4), h / (1.32 * n + 0.8));
+      left = w / 2 - (scale * (2.32 * n + 0.4)) / 2 + ox;
+      top = h / 2 - (scale * (1.32 * n - 0.32)) / 2 + oy;
+    }
     ctx.scale(d, d);
     ctx.translate(left, top);
     ctx.scale(scale, scale);
+    ctx.fillStyle = "#c6bdd8";
+    ctx.fillRect(0, 0, n, n);
     ctx.globalAlpha = guide ? 0.24 : 0;
     ctx.drawImage(tile, 0, 0, n, n);
     ctx.globalAlpha = 1;
     ctx.lineWidth = 1 / scale;
-    ctx.strokeStyle = "#212a4640";
+    ctx.strokeStyle = "#30205424";
     for (let i = 0; i < n; i++)
       for (let j = 0; j < n; j++) ctx.strokeRect(i, j, 1, 1);
     const owners = new Map(state().owners);
@@ -154,6 +239,7 @@ export function mount(state, playing, move) {
         remote = cursors.get(owner);
       const held = remote && b[remote.id]?.g === p.g ? b[remote.id] : null;
       const active = p.g === drag?.g && !locks.includes(p.g);
+      if (w < 700 && p.x >= n && !active && !held) continue;
       ctx.save();
       ctx.translate(
         p.x + (active ? drag.dx : held ? remote.x - held.x : 0),

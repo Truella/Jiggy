@@ -16,7 +16,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, dir
         response = page.goto(f"http://127.0.0.1:{server.server_port}/")
         assert response.status == 200
         page.wait_for_selector(".card")
-        assert page.locator(".card").count() == 12
+        assert page.locator(".card").count() == 60
         page.locator(".card").first.click()
         assert page.locator("#create").is_hidden()
         page.click("#solo")
@@ -26,7 +26,19 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, dir
         page.context.set_offline(True)
         page.reload()
         page.wait_for_selector(".card")
+        page.click("#mine")
+        assert page.locator(".badge").count() == 1
+        page.click("#library")
+        page.click("#allcats")
+        page.locator("#categories").get_by_text("Animals", exact=True).click()
+        page.locator(".card").first.click()
+        page.click("#solo")
+        page.wait_for_selector("#tray button")
+        page.click("#expand")
+        assert page.locator("#drawer.expanded").is_visible()
+        page.locator("#tray button").first.click()
+        assert page.locator("#tray .chosen").count() == 1
         assert not errors, errors
         browser.close()
     server.shutdown()
-print("Static homepage, 12 puzzles, solo board and offline reload passed")
+print("Static homepage, 60 puzzles, solo board and offline reload passed")

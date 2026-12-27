@@ -1,3 +1,4 @@
+import { photos } from "./public/photos.js";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
@@ -119,7 +120,7 @@ sockets.on("connection", (ws) => {
           !["Together", "Race", "Timed"].includes(m.mode) ||
           !Number.isInteger(m.img) ||
           m.img < 0 ||
-          m.img >= 12
+          m.img >= 12 + photos.length
         )
           return fail("Cannot create room");
         const code = randomBytes(3).toString("hex").toUpperCase();
