@@ -4,8 +4,8 @@ Each phase ends with a playable check. The [scope and zero-cost requirement](REA
 
 ## 1. Prove the puzzle engine and multiplayer connection
 
-- Build a responsive React and TypeScript client with Vite and PixiJS. Use a shared TypeScript module for deterministic cuts, starting positions, snapping, group membership and completion.
-- Serve the client and Socket.IO rooms from one Node.js process. Connect two browsers to a test room early.
+- Build a responsive Canvas client with native JavaScript modules. Use a shared JavaScript module for deterministic cuts, starting positions, snapping, group membership and completion.
+- Serve the client and WebSocket rooms from one Node.js process. Connect two browsers to a test room early.
 - Implement solo play with a bundled image, touch and mouse controls, zoom, pan and grid presets.
 
 **Pass when** two clients given the same seed produce identical board coordinates and edge pairs. Test each grid size, complete a small puzzle on touch and desktop, and verify a group cannot score twice.

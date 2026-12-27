@@ -1,10 +1,22 @@
 # Jiggy
 
-Jiggy is a planned multiplayer-first jigsaw puzzle web app. Friends can assemble one puzzle together or race on separate boards with the same image. Solo play will also work offline after the first successful download.
+Jiggy is a multiplayer-first jigsaw puzzle web app. Friends can assemble one puzzle together or race on separate boards with the same image. Solo play also works offline after the first successful download.
 
-**Status** — Planning. No playable build yet. See the [build phases and acceptance checks](ROADMAP.md).
+## Run the playable prototype
 
-## First release
+Use Node.js 22 or later. Run `npm ci`, then `npm start` and open http://localhost:3000. Set PORT to change the port. For local multiplayer, choose a picture and create a room. Join from another browser via the invite link or room code. On the same Wi-Fi, use the host computer’s LAN address in place of localhost on both devices. Click the Jiggy logo to leave.
+
+The prototype uses browser Canvas and native JavaScript modules with a Node.js WebSocket server. There is no build step. The 12 illustrations were generated for Jiggy using OpenAI image generation and bundled as a WebP sheet. Nunito and Lucide notices are in LICENSE-nunito and LICENSE-lucide.
+
+- Solo keeps one in-progress game on this device. Select its picture to resume. Starting a fresh solo game replaces the save. Offline caching requires localhost or HTTPS and a successful initial load.
+- Together syncs drops and reserves held groups for 15 seconds. Race and Timed use separate boards. Timed currently lasts five minutes. The host starts the countdown once another guest joins. Refresh the same tab to rejoin an active game. Empty rooms expire after ten minutes.
+- Use on a trusted network. Public hosting, hardening against abuse, uploads, ready checks, live cursor previews, personal bests and rematches remain planned. Larger puzzles may need zooming, especially on phones. See the [roadmap](ROADMAP.md).
+
+## Verify
+
+Run `npm test` for deterministic generation and placement tests. With the server running on port 3000, Python Playwright and /usr/bin/chromium installed, run `python tests/browser.py` for multiplayer, offline and touch checks.
+
+## First release targets
 
 A host picks an image, grid and mode, then shares a private invitation link or room code. Guests enter a nickname, preview the settings and mark themselves ready. Once everyone has loaded the puzzle, the host starts a synchronized countdown. Results lead to a rematch or back to the lobby.
 

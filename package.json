@@ -1,0 +1,14 @@
+{
+  "name": "jiggy",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fontsource-variable/nunito": "^6.0.1",
+    "lucide-static": "^1.96.0",
+    "ws": "^8.23.4"
+  }
+}

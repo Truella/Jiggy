@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Jiggy · Jigsaw puzzles</title>
+  <link rel="stylesheet" href="/style.css" /><link
+    rel="manifest"
+    href="/app.webmanifest"
+  />
+  <body>
+    <header>
+      <nav>
+        <a href="/" class="brand"><i style="--i: url(puzzle.svg)"></i>Jiggy</a
+        ><button id="help">
+          <i style="--i: url(circle-help.svg)"></i
+          ><span>How to play</span></button
+        ><button id="join" class="primary">
+          <i style="--i: url(users-round.svg)"></i>Join room
+        </button>
+      </nav>
+    </header>
+    <main>
+      <section id="home">
+        <h1>
+          Pick a puzzle<svg viewBox="0 0 50 50">
+            <path
+              d="M7 21L13 6M18 29L37 14M24 41L43 39"
+              fill="none"
+              stroke="#ff8943"
+              stroke-width="6"
+              stroke-linecap="round"
+            />
+          </svg>
+        </h1>
+        <p>Play solo, team up with friends, or race the clock.</p>
+        <div id="filters"></div>
+        <div id="grid"></div>
+      </section>
+      <section id="game" hidden>
+        <div id="bar">
+          <b id="title"></b><span id="progress"></span><span id="time"></span
+          ><button id="minus">−</button><button id="plus">+</button
+          ><button id="fit">Fit</button>
+        </div>
+        <canvas></canvas>
+        <div id="scores"></div>
+        <small
+          >Drag pieces to the faded picture. Drag empty space to pan.</small
+        >
+      </section>
+    </main>
+    <dialog>
+      <button id="close" aria-label="Close">×</button>
+      <div id="content"></div>
+    </dialog>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

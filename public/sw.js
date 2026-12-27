@@ -1,0 +1,32 @@
+const name = "jiggy-v1";
+self.oninstall = (e) =>
+  e.waitUntil(
+    caches
+      .open(name)
+      .then((c) =>
+        c.addAll([
+          "/",
+          "/style.css",
+          "/app.js",
+          "/canvas.js",
+          "/engine.js",
+          "/gallery.webp",
+          "/font.woff2",
+          "/puzzle.svg",
+          "/heart.svg",
+          "/circle-help.svg",
+          "/users-round.svg",
+          "/arrow-up-right.svg",
+          "/user-round.svg",
+          "/app.webmanifest",
+        ]),
+      ),
+  );
+self.onfetch = (e) => {
+  if (e.request.method === "GET")
+    e.respondWith(
+      fetch(e.request).catch(() =>
+        caches.open(name).then((c) => c.match(e.request)),
+      ),
+    );
+};

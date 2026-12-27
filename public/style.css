@@ -1,0 +1,294 @@
+@font-face {
+  font-family: Nunito;
+  src: url(font.woff2);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #fffbf4;
+  color: #212a46;
+  font:
+    700 16px Nunito,
+    sans-serif;
+  text-align: center;
+}
+header {
+  border-bottom: 1px solid #eae5db;
+}
+main,
+nav {
+  width: min(1160px, 92%);
+  margin: auto;
+}
+nav,
+#bar,
+#filters,
+#scores {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+nav {
+  height: 82px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 35px;
+  font-weight: 1000;
+  letter-spacing: -2px;
+  text-decoration: none;
+  color: inherit;
+  margin-right: auto;
+}
+i {
+  display: inline-block;
+  background: currentColor;
+  mask: var(--i) center/contain no-repeat;
+  width: 20px;
+  height: 20px;
+}
+.brand i {
+  width: 40px;
+  height: 40px;
+  background: #ff703c;
+  transform: rotate(-12deg);
+}
+button,
+input,
+select {
+  font: 800 15px Nunito;
+  color: inherit;
+  cursor: pointer;
+  border: 0;
+  border-radius: 26px;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 19px;
+  transition: 0.16s;
+}
+button:hover {
+  background: #eee9df;
+  transform: translateY(-2px);
+}
+.primary,
+.active {
+  background: #27314f !important;
+  color: white !important;
+}
+.primary:hover,
+.active:hover {
+  background: #414e76 !important;
+}
+h1 {
+  font-size: clamp(36px, 5vw, 60px);
+  letter-spacing: -0.05em;
+  line-height: 1.15;
+  margin: 48px 0 10px;
+  font-weight: 1000;
+  position: relative;
+  display: inline-block;
+}
+h1 svg {
+  position: absolute;
+  width: 0.76em;
+  top: -0.1em;
+  right: -0.88em;
+}
+p,
+small {
+  color: #697084;
+  font-weight: 600;
+}
+p {
+  margin: 0 0 30px;
+  font-size: 18px;
+}
+#filters,
+#scores,
+#bar {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+#filters {
+  margin-bottom: 32px;
+  gap: 10px;
+}
+#filters button,
+#bar button,
+input,
+select {
+  background: white;
+  border: 1px solid #e7e2d9;
+  padding: 9px 18px;
+}
+#grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 27px 22px;
+  padding-bottom: 60px;
+}
+article {
+  position: relative;
+}
+.card {
+  display: block;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+  font-size: 18px;
+  letter-spacing: -0.4px;
+  font-weight: 900;
+}
+.card:hover {
+  background: transparent;
+  transform: translateY(-4px);
+}
+.art {
+  display: block;
+  overflow: hidden;
+  border-radius: 20px;
+  aspect-ratio: 1.24;
+  background: #eee;
+  position: relative;
+  margin-bottom: 11px;
+}
+.art:before {
+  content: "";
+  position: absolute;
+  inset: -14% -1%;
+  background: url(gallery.webp) var(--pos) / 300% 400%;
+}
+.card i {
+  float: right;
+  margin-right: 5px;
+  color: #72798b;
+}
+.like {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  padding: 8px;
+  background: #fffffff2;
+}
+.like.on {
+  background: #ff7042;
+  color: white;
+}
+dialog {
+  width: min(410px, 94%);
+  border: none;
+  border-radius: 26px;
+  padding: 28px;
+  color: inherit;
+  background: #fffbf4;
+}
+dialog::backdrop {
+  background: #15192c90;
+  backdrop-filter: blur(5px);
+}
+#close {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  z-index: 1;
+  background: white;
+  font-size: 24px;
+  width: 38px;
+  height: 38px;
+}
+dialog .art {
+  aspect-ratio: 1.25;
+  width: 60%;
+  margin: auto;
+}
+dialog button:not(#close),
+input,
+select {
+  width: 100%;
+  margin-top: 10px;
+}
+dialog button:not(.primary) {
+  background: #eee9df;
+}
+h2 {
+  margin: 14px 0;
+}
+dialog p {
+  font-size: 16px;
+  margin: 12px 0;
+}
+#bar {
+  margin: 14px auto;
+}
+canvas {
+  width: 100%;
+  height: 63vh;
+  background: #efece4;
+  border-radius: 20px;
+  touch-action: none;
+  cursor: grab;
+}
+#scores {
+  margin: 10px;
+}
+@media (max-width: 850px) {
+  #grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (max-width: 650px) {
+  #grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 20px 12px;
+  }
+  .card {
+    font-size: 15px;
+  }
+  .card i,
+  #help span {
+    display: none;
+  }
+  #help {
+    padding: 4px;
+  }
+  #filters button,
+  nav button {
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+  nav {
+    height: 68px;
+  }
+  .brand {
+    font-size: 28px;
+  }
+  .like {
+    padding: 6px;
+    top: 7px;
+    right: 7px;
+  }
+  h1 {
+    margin-top: 32px;
+  }
+  p {
+    font-size: 15px;
+    margin-bottom: 18px;
+  }
+  #filters {
+    gap: 6px;
+    margin-bottom: 22px;
+  }
+  .art {
+    border-radius: 14px;
+  }
+  #bar {
+    gap: 6px;
+  }
+}
