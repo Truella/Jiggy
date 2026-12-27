@@ -43,10 +43,23 @@
           ><button id="minus">−</button><button id="plus">+</button
           ><button id="fit">Fit</button>
         </div>
-        <canvas></canvas>
+        <div id="tools">
+          <button id="guide" aria-pressed="true">Guide</button
+          ><button id="reference">Picture</button
+          ><button id="edges" aria-pressed="false">Edges</button
+          ><button id="shuffle">Shuffle tray</button
+          ><button id="feedback" aria-pressed="false">Sound + buzz</button
+          ><button id="full">Fullscreen</button>
+        </div>
+        <div class="stage">
+          <canvas></canvas>
+          <div id="countdown" hidden></div>
+        </div>
+        <div id="tray"></div>
         <div id="scores"></div>
         <small
-          >Drag pieces to the faded picture. Drag empty space to pan.</small
+          >Drag pieces or select a tray piece and tap its spot. Drag empty space
+          to pan.</small
         >
       </section>
     </main>

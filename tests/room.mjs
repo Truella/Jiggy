@@ -1,0 +1,70 @@
+// Run against a local Jiggy server with node tests/room.mjs.
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import WebSocket from "ws";
+const clients = [];
+async function join(code) {
+  const ws = new WebSocket("ws://localhost:3000");
+  clients.push(ws);
+  ws.on("message", (data) => (ws.state = JSON.parse(data)));
+  ws.on("open", () =>
+    ws.send(
+      JSON.stringify({
+        code,
+        name: "Player " + clients.length,
+        token: randomBytes(16).toString("hex"),
+        img: 1,
+        n: 3,
+        mode: "Together",
+      }),
+    ),
+  );
+  await until(() => ws.state);
+  return ws;
+}
+async function until(check) {
+  for (let i = 0; i < 250; i++) {
+    if (check()) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.fail(check.toString());
+}
+const send = (ws, type, fields = {}) =>
+  ws.send(JSON.stringify({ type, ...fields }));
+try {
+  const host = await join(),
+    { code } = host.state;
+  for (let i = 1; i < 8; i++) await join(code);
+  const ninth = await join(code);
+  assert.match(ninth.state.error, /full/);
+  send(host, "start");
+  send(clients[1], "remove", { index: 2 });
+  for (const client of clients.slice(1, 8)) send(client, "ready");
+  await until(() => host.state.scores.filter((q) => q.ready).length === 7);
+  assert.equal(host.state.start, 0);
+  send(host, "remove", { index: 7 });
+  await until(() => clients[7].readyState === 3);
+  const guest = await join(code);
+  send(guest, "ready");
+  await until(
+    () => host.state.scores.length === 8 && host.state.scores[7].ready,
+  );
+  send(host, "start");
+  await until(() => guest.state.start && Date.now() > guest.state.start);
+  send(guest, "grab", { id: 0 });
+  await until(() => host.state.locks.includes(0));
+  guest.close();
+  await until(() => !host.state.locks.length);
+  send(host, "grab", { id: 0 });
+  send(host, "drop", { id: 0, x: 0, y: 0 });
+  await until(() =>
+    clients
+      .slice(0, 7)
+      .every((c) => c.state.scores[0].score === 1 && c.state.b[0].g === -1),
+  );
+  console.log(
+    "Room capacity, permissions, readiness, lock recovery and shared scoring passed",
+  );
+} finally {
+  for (const c of clients) c.close();
+}

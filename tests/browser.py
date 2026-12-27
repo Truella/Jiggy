@@ -8,10 +8,10 @@ def page():
  p.goto('http://localhost:3000')
  return p
 def inspect(p):
- p.add_init_script("""window.WebSocket = class extends WebSocket { constructor(...args){super(...args);this.addEventListener('message',e=>{window.msg=JSON.parse(e.data); if(msg.b)window.pieces=msg.b})}}""")
+ p.add_init_script("""window.WebSocket = class extends WebSocket { constructor(...args){super(...args);window.peer=this;this.addEventListener('message',e=>{if(JSON.parse(e.data).cursor!==undefined){window.remote=JSON.parse(e.data);return;}window.msg=JSON.parse(e.data); if(msg.b)window.pieces=msg.b})}}""")
  p.reload()
 def points(p,pc):
- r=p.locator('canvas').bounding_box()
+ r=p.locator('.stage canvas').bounding_box()
  w,h=r['width'],r['height']
  s=min(w/8.36,h/4.76)
  x=r['x']+w/2-s*3.68+s/2
@@ -23,14 +23,31 @@ def drag(p,pc):
 for mode in ['Together','Race','Timed']:
  a=page();b=page();inspect(a);inspect(b)
  a.locator('.card').first.click();a.select_option('#mode',mode);a.click('#create');a.wait_for_selector('#copy')
- b.goto(a.url);b.click('#enter');a.click('#start');a.wait_for_timeout(3350)
+ b.goto(a.url);b.click('#enter');b.wait_for_selector('#ready')
+ assert a.is_disabled('#start')
+ b.click('#ready')
+ if mode=='Timed':
+  a.select_option('[aria-label=Minutes]','1')
+  b.wait_for_function('msg.minutes===1 && !msg.scores[1].ready')
+  b.click('#ready')
+ a.click('#start');a.wait_for_timeout(3350)
+ if mode=='Timed':assert b.evaluate('msg.end-msg.start')==60000
  pcs=a.evaluate('pieces')
  assert pcs==b.evaluate('pieces')
  if mode=='Together':
   x,y,*_=points(a,pcs[0]);a.mouse.move(x,y);a.mouse.down()
-  b.wait_for_function('msg.locks.length===1');drag(b,pcs[0]);a.mouse.up()
+  b.wait_for_function('msg.locks.length===1')
+  a.wait_for_timeout(100);a.mouse.move(x+20,y)
+  b.wait_for_function('window.remote?.id===0')
+  a.mouse.move(x,y)
+  drag(b,pcs[0]);a.mouse.up()
   b.wait_for_function('msg.locks.length===0')
   assert b.evaluate('msg.scores[1].score')==0
+  b.evaluate('peer.close()')
+  a.wait_for_function('!msg.scores[1].online')
+  a.wait_for_function('msg.scores[1].online')
+  b.wait_for_selector('dialog',state='hidden')
+  b.wait_for_selector('#tray button')
  for i,pc in enumerate(pcs):
   drag(a,pc)
   a.wait_for_function('msg.scores[0].score==='+str(i+1))
@@ -39,7 +56,12 @@ for mode in ['Together','Race','Timed']:
    assert b.evaluate('pieces[0].g===-1')==(mode=='Together')
  b.wait_for_selector('#result')
  print(mode,b.inner_text('#result'),flush=True)
- a.close();b.close()
+ a.click('#rematch')
+ b.wait_for_selector('#ready')
+ assert b.evaluate('msg.scores.every(p=>p.score===0)')
+ a.close();b.wait_for_selector('#start')
+ b.click('#qr');b.wait_for_selector('#scan svg')
+ b.close()
 p=page()
 p.evaluate('navigator.serviceWorker.ready.then(()=>true)')
 p.context.set_offline(True);p.reload();p.locator('.card').first.click();p.click('#solo');p.wait_for_selector('canvas')
@@ -56,4 +78,19 @@ for pc in pcs:
   cdp.send('Input.dispatchTouchEvent',dict(type=typ,touchPoints=pts))
 print(p.inner_text('#progress'))
 p.wait_for_selector('#result',timeout=3000)
+p.goto('http://localhost:3000')
+p.locator('.card').first.tap()
+p.select_option('#size','20')
+p.tap('#solo')
+p.wait_for_selector('#tray button')
+assert p.locator('#tray button').count()==400
+p.tap('#edges')
+assert p.locator('#tray button:visible').count()==76
+p.tap('#shuffle')
+p.tap('#guide')
+p.tap('#reference')
+p.wait_for_selector('dialog .art')
+p.tap('#close')
+assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+print('400-piece tray and mobile controls ok')
 browser.close()

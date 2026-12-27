@@ -6,15 +6,18 @@ Jiggy is a multiplayer-first jigsaw puzzle web app. Friends can assemble one puz
 
 Use Node.js 22 or later. Run `npm ci`, then `npm start` and open http://localhost:3000. Set PORT to change the port. For local multiplayer, choose a picture and create a room. Join from another browser via the invite link or room code. On the same Wi-Fi, use the host computer’s LAN address in place of localhost on both devices. Click the Jiggy logo to leave.
 
-The prototype uses browser Canvas and native JavaScript modules with a Node.js WebSocket server. There is no build step. The 12 illustrations were generated for Jiggy using OpenAI image generation and bundled as a WebP sheet. Nunito and Lucide notices are in LICENSE-nunito and LICENSE-lucide.
+The prototype uses browser Canvas and native JavaScript modules with a Node.js WebSocket server. There is no build step. QR invitations use the MIT-licensed qrcode-generator package locally. The 12 illustrations were generated for Jiggy using OpenAI image generation and bundled as a WebP sheet. Nunito and Lucide notices are in LICENSE-nunito and LICENSE-lucide.
 
 - Solo keeps one in-progress game on this device. Select its picture to resume. Starting a fresh solo game replaces the save. Offline caching requires localhost or HTTPS and a successful initial load.
-- Together syncs drops and reserves held groups for 15 seconds. Race and Timed use separate boards. Timed currently lasts five minutes. The host starts the countdown once another guest joins. Refresh the same tab to rejoin an active game. Empty rooms expire after ten minutes.
-- Use on a trusted network. Public hosting, hardening against abuse, uploads, ready checks, live cursor previews, personal bests and rematches remain planned. Larger puzzles may need zooming, especially on phones. See the [roadmap](ROADMAP.md).
+- Hosts set the grid and mode and can remove guests in the lobby. Guests must confirm readiness again after a settings change. Share a code, link or QR image. A QR code requires a server address reachable by the other device. Host controls pass to the next connected player when the host leaves.
+- Together shows live cursors, moving pieces and contributions. Dragging renews a 15-second lock. Race and Timed use separate boards. Timed offers 1, 3, 5, 10 or 15 minutes. Hosts can return everyone online to the lobby for a rematch.
+- Drag directly or tap an unplaced piece in the scrolling tray and tap its destination. Edges and Shuffle tray only affect your local tray. Toggle the faded guide or use Picture for a reference. Sound and vibration are opt-in and depend on browser support.
+- Active games reconnect automatically in the current tab while the server retains the room. Empty rooms expire after ten minutes.
+- Use on a trusted network. Public hosting, hardening against abuse, uploads and personal bests remain planned. Larger puzzles may need zooming, especially on phones. See the [roadmap](ROADMAP.md).
 
 ## Verify
 
-Run `npm test` for deterministic generation and placement tests. With the server running on port 3000, Python Playwright and /usr/bin/chromium installed, run `python tests/browser.py` for multiplayer, offline and touch checks.
+Run `npm test` for deterministic generation and placement tests. With the server running on port 3000, run `node tests/room.mjs` for eight-player checks. With that server, Python Playwright and /usr/bin/chromium installed, run `python tests/browser.py` for multiplayer, offline and touch checks.
 
 ## First release targets
 

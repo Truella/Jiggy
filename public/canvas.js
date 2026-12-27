@@ -1,3 +1,4 @@
+import { colors } from "./room.js";
 function outline(edges) {
   const path = new Path2D();
   path.moveTo(0, 0);
@@ -31,6 +32,71 @@ export function mount(state, playing, move) {
   const canvas = document.querySelector("canvas"),
     ctx = canvas.getContext("2d");
   const { n, img, b } = state();
+  const $ = (s) => document.querySelector(s);
+  const tray = $("#tray"),
+    cursors = new Map();
+  let selected,
+    edges = false,
+    guide = true,
+    last = 0;
+  const ids = b
+    .slice()
+    .sort((a, b) => a.y - b.y || a.x - b.x)
+    .map((p) => p.id);
+  const thumbs = new Map();
+  function populate() {
+    for (const id of ids) {
+      const p = b[id],
+        button = document.createElement("button");
+      button.ariaLabel = "Piece " + (id + 1);
+      const preview = document.createElement("canvas");
+      preview.width = preview.height = 100;
+      const c = preview.getContext("2d");
+      c.translate(18, 18);
+      c.scale(64, 64);
+      c.clip(paths[id]);
+      c.drawImage(tile, -p.c, -p.r, n, n);
+      button.append(preview);
+      button.onclick = () => {
+        if (!playing()) return;
+        selected = selected === id ? undefined : id;
+        refresh();
+      };
+      thumbs.set(id, button);
+      tray.append(button);
+    }
+    refresh();
+  }
+  function refresh() {
+    const { b, locks } = state();
+    for (const [id, button] of thumbs) {
+      const p = b[id];
+      button.hidden = p.g < 0 || (edges && !p.edges.includes(0));
+      button.disabled = locks.includes(p.g);
+      if ((button.hidden || button.disabled) && selected === id)
+        selected = undefined;
+      button.classList.toggle("chosen", id === selected);
+    }
+    draw();
+  }
+  $("#guide").onclick = (e) => {
+    guide = !guide;
+    e.currentTarget.setAttribute("aria-pressed", guide);
+    draw();
+  };
+  $("#edges").onclick = (e) => {
+    edges = !edges;
+    e.currentTarget.setAttribute("aria-pressed", edges);
+    refresh();
+  };
+  $("#shuffle").onclick = () => {
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+    }
+    for (const id of ids) tray.append(thumbs.get(id));
+    tray.scrollLeft = 0;
+  };
   const image = new Image();
   const paths = b.map((p) => outline(p.edges));
   const tile = document.createElement("canvas");
@@ -49,7 +115,7 @@ export function mount(state, playing, move) {
         358,
         358,
       );
-    draw();
+    populate();
   };
   image.src = "gallery.webp";
   let zoom = 1,
@@ -73,20 +139,27 @@ export function mount(state, playing, move) {
     ctx.scale(d, d);
     ctx.translate(left, top);
     ctx.scale(scale, scale);
-    ctx.globalAlpha = 0.24;
+    ctx.globalAlpha = guide ? 0.24 : 0;
     ctx.drawImage(tile, 0, 0, n, n);
     ctx.globalAlpha = 1;
     ctx.lineWidth = 1 / scale;
     ctx.strokeStyle = "#212a4640";
     for (let i = 0; i < n; i++)
       for (let j = 0; j < n; j++) ctx.strokeRect(i, j, 1, 1);
-    const z = (p) => (p.g < 0 ? 0 : p.g === drag?.g ? 2 : 1);
+    const owners = new Map(state().owners);
+    const z = (p) => (p.g < 0 ? 0 : p.g === drag?.g || owners.has(p.g) ? 2 : 1);
     order = b.slice().sort((a, b) => z(a) - z(b));
     for (const p of order) {
-      const active = p.g === drag?.g;
+      const owner = owners.get(p.g),
+        remote = cursors.get(owner);
+      const held = remote && b[remote.id]?.g === p.g ? b[remote.id] : null;
+      const active = p.g === drag?.g && !locks.includes(p.g);
       ctx.save();
-      ctx.translate(p.x + (active ? drag.dx : 0), p.y + (active ? drag.dy : 0));
-      ctx.globalAlpha = locks.includes(p.g) ? 0.55 : 1;
+      ctx.translate(
+        p.x + (active ? drag.dx : held ? remote.x - held.x : 0),
+        p.y + (active ? drag.dy : held ? remote.y - held.y : 0),
+      );
+      ctx.globalAlpha = locks.includes(p.g) ? 0.86 : 1;
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, 1, 1);
@@ -99,8 +172,29 @@ export function mount(state, playing, move) {
         : p.g < 0
           ? "#ffffff44"
           : "#172a4866";
+      if (owner !== undefined || selected === p.id || active) {
+        ctx.strokeStyle = colors[owner] || "#ff792a";
+        ctx.lineWidth = 3 / scale;
+      }
       ctx.stroke(paths[p.id]);
       ctx.restore();
+    }
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    for (const [i, c] of cursors) {
+      if (!state().scores[i]?.online || state().done) continue;
+      const x = left + scale * (c.x + (c.id === null ? 0 : 0.5)),
+        y = top + scale * (c.y + (c.id === null ? 0 : 0.5));
+      ctx.fillStyle = colors[i];
+      ctx.font = "bold 13px Nunito";
+      const name = state().scores[i].name;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 5, y + 17);
+      ctx.lineTo(x + 16, y + 7);
+      ctx.fill();
+      ctx.fillRect(x + 6, y + 12, ctx.measureText(name).width + 12, 21);
+      ctx.fillStyle = "white";
+      ctx.fillText(name, x + 12, y + 27);
     }
   }
   function fit() {
@@ -127,6 +221,14 @@ export function mount(state, playing, move) {
     canvas.setPointerCapture(e.pointerId);
     const x = (e.offsetX - left) / scale,
       y = (e.offsetY - top) / scale;
+    if (selected !== undefined) {
+      const id = selected;
+      selected = undefined;
+      move("grab", id);
+      move("drop", id, Math.round(x - 0.5), Math.round(y - 0.5));
+      refresh();
+      return;
+    }
     const p = order.findLast(
       (q) =>
         q.g >= 0 &&
@@ -149,12 +251,25 @@ export function mount(state, playing, move) {
     draw();
   };
   canvas.onpointermove = (e) => {
+    if (!drag && playing() && performance.now() - last > 55) {
+      last = performance.now();
+      move(
+        "cursor",
+        null,
+        (e.offsetX - left) / scale,
+        (e.offsetY - top) / scale,
+      );
+    }
     if (drag?.id !== e.pointerId) return;
     const x = e.clientX - drag.x,
       y = e.clientY - drag.y;
     if (drag.p) {
       drag.dx = x / scale;
       drag.dy = y / scale;
+      if (performance.now() - last > 55) {
+        last = performance.now();
+        move("cursor", drag.p.id, drag.p.x + drag.dx, drag.p.y + drag.dy);
+      }
     } else {
       ox = drag.ox + x;
       oy = drag.oy + y;
@@ -168,6 +283,24 @@ export function mount(state, playing, move) {
     if (p) move("drop", p.id, p.x + dx, p.y + dy);
     draw();
   };
-  new ResizeObserver(draw).observe(canvas);
-  return draw;
+  const observer = new ResizeObserver(draw);
+  observer.observe(canvas);
+  refresh.cursor = (m) => {
+    clearTimeout(cursors.get(m.cursor)?.timer);
+    m.timer = setTimeout(() => {
+      cursors.delete(m.cursor);
+      draw();
+    }, 2500);
+    cursors.set(m.cursor, m);
+    draw();
+  };
+  refresh.destroy = () => {
+    image.onload = null;
+    observer.disconnect();
+    tray.replaceChildren();
+    for (const c of cursors.values()) clearTimeout(c.timer);
+    $("#guide").setAttribute("aria-pressed", true);
+    $("#edges").setAttribute("aria-pressed", false);
+  };
+  return refresh;
 }

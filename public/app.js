@@ -1,3 +1,4 @@
+import { roster, lobby, podium } from "./room.js";
 import { board, drop, sizes } from "./engine.js";
 import { mount } from "./canvas.js";
 const $ = (s) => document.querySelector(s);
@@ -77,7 +78,7 @@ function modal(html) {
 $("#close").onclick = () => dialog.close();
 $("#help").onclick = () =>
   modal(
-    "<h2>How to play</h2><p>Pick a picture and a grid size. Drag each piece onto its spot in the faded picture, or join matching neighbors. Use + and − to zoom.</p><p>Choose Together for a shared puzzle, Race to finish first, or Timed for a five-minute contest. Share your room code with friends.</p>",
+    "<h2>How to play</h2><p>Pick a picture and a grid size. Drag each piece onto its spot in the faded picture, or join matching neighbors. Use + and − to zoom.</p><p>Choose Together for a shared puzzle, Race to finish first, or Timed for a timed contest. Share your room code with friends.</p>",
   );
 dialog.oncancel = (e) => {
   if (socket && !view) location.href = "/";
@@ -156,8 +157,7 @@ let socket,
   view,
   offset = 0;
 const send = (m) => socket?.readyState === 1 && socket.send(JSON.stringify(m));
-function connect(options) {
-  const name = $("#nick").value;
+function connect(options, name = $("#nick").value) {
   const token = (sessionStorage.token ??= Array.from(
     crypto.getRandomValues(new Uint8Array(16)),
     (x) => x.toString(16).padStart(2, "0"),
@@ -165,33 +165,44 @@ function connect(options) {
   modal("<p>Connecting…</p>");
   const ws = (socket = new WebSocket(location.origin.replace(/^http/, "ws")));
   ws.onopen = () => send({ ...options, name, token });
+  let initial = true;
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.error) {
+      socket = null;
+      if (state) state.done = Date.now();
+      $("#close").onclick = () => (location.href = "/");
       ws.onclose = null;
       ws.close();
       modal("<p>" + m.error + "</p>");
       return;
     }
+    if (m.cursor !== undefined) {
+      view?.cursor(m);
+      return;
+    }
+    if (initial) {
+      dialog.close();
+      initial = false;
+    }
     offset = m.now - Date.now();
     update(m);
   };
-  ws.onclose = () => {
+  ws.onclose = (event) => {
+    if (event.code === 4001) {
+      location.href = "/";
+      return;
+    }
+    if (state?.code) {
+      view?.destroy();
+      view = null;
+      modal('<h2>Reconnecting…</h2><a href="/">Leave room</a>');
+      setTimeout(() => connect({ code: state.code }, name), 1500);
+      return;
+    }
     modal("<h2>Disconnected</h2><button id=retry>Reconnect</button>");
     $("#retry").onclick = () => location.reload();
   };
-}
-function standings() {
-  return state.scores
-    .map(
-      (p, i) =>
-        p.name +
-        (p.online ? "" : " (away)") +
-        (i === state.me ? " (you)" : "") +
-        " · " +
-        p.score,
-    )
-    .join("   /   ");
 }
 function update(m) {
   if (!m.b) m.b = state.b;
@@ -205,36 +216,17 @@ function update(m) {
       });
   }
   $("#home").hidden = true;
-  $("#game").hidden = false;
+  $("#game").hidden = !m.start;
   $("#join").style.display = "none";
-  if (m.code) history.replaceState(null, "", "/?room=" + m.code);
+  if (m.code && !location.search.includes(m.code))
+    history.replaceState(null, "", "/?room=" + m.code);
   $("#title").textContent =
     names[m.img] + " · " + m.mode + (m.code ? " · " + m.code : "");
-  $("#scores").textContent = standings();
+  roster($("#scores"), m);
   if (!m.start) {
-    modal(
-      art(m.img) +
-        "<h2>Room " +
-        m.code +
-        "</h2><div>" +
-        m.mode +
-        " · " +
-        m.n * m.n +
-        " pieces</div><p id=guests></p><button id=copy>Copy invite link</button>" +
-        (m.me === 0 && m.scores.length >= 2
-          ? "<button class=primary id=start>Start game</button>"
-          : "<p>Waiting for " + (m.me ? "host" : "friends") + "…</p>"),
-    );
-    $("#guests").textContent = m.scores.map((p) => p.name).join(" · ");
-    $("#copy").onclick = async () => {
-      try {
-        await navigator.clipboard.writeText(location.href);
-        $("#copy").textContent = "Copied!";
-      } catch {
-        prompt("Invite link", location.href);
-      }
-    };
-    if ($("#start")) $("#start").onclick = () => send({ type: "start" });
+    view?.destroy();
+    view = null;
+    lobby(m, send, modal, art);
     $("#close").onclick = () => (location.href = "/");
     return;
   }
@@ -245,7 +237,8 @@ function update(m) {
       () => state,
       () => Date.now() + offset >= state.start && !state.done,
       (type, id, x, y) => {
-        if (socket) send({ type, id, x, y });
+        if (socket && (type !== "cursor" || state.mode === "Together"))
+          send({ type, id, x, y });
         else if (type === "drop") {
           drop(state.b, id, x, y);
           if (state.b.every((p) => p.g < 0)) state.done = Date.now();
@@ -255,6 +248,23 @@ function update(m) {
     );
   }
   view();
+  $("#reference").onclick = () =>
+    modal(art(m.img) + "<h2>" + names[m.img] + "</h2>");
+  const placed = m.b.filter((p) => p.g < 0).length;
+  if (placed > lastPlaced && lastPlaced >= 0 && feedback) {
+    if (audio) {
+      const sound = audio.createOscillator(),
+        gain = audio.createGain();
+      sound.frequency.value = 720;
+      gain.gain.value = 0.06;
+      gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.12);
+      sound.connect(gain).connect(audio.destination);
+      sound.start();
+      sound.stop(audio.currentTime + 0.12);
+    }
+    navigator.vibrate?.(20);
+  }
+  lastPlaced = placed;
   const count = m.b.filter((p) => p.g < 0).length;
   $("#progress").textContent = count + " / " + m.b.length;
   tick();
@@ -268,8 +278,18 @@ function update(m) {
     $("#result").textContent = ["Race", "Timed"].includes(m.mode)
       ? (winners.length > 1 ? "Tie · " : "Winner · ") + winners.join(", ")
       : "Puzzle complete!";
-    $("#details").textContent =
-      $("#time").textContent + " · " + (standings() || count + " pieces");
+    if (["Race", "Timed"].includes(m.mode)) $("#details").before(podium(m));
+    roster($("#details"), m);
+    $("#details").prepend(
+      Math.floor((m.done - m.start) / 1000) + "s · " + count + " pieces",
+    );
+    if (m.code && m.me === m.scores.findIndex((p) => p.online)) {
+      const again = document.createElement("button");
+      again.textContent = "Rematch";
+      again.id = "rematch";
+      again.onclick = () => send({ type: "rematch" });
+      $("#again").before(again);
+    }
     $("#again").onclick = () => (location.href = "/");
   }
 }
@@ -280,6 +300,10 @@ function tick() {
     0,
     Math.floor((state.end ? state.end - now : now - state.start) / 1000),
   );
+  const countdown = $("#countdown");
+  countdown.hidden = now >= state.start;
+  if (!countdown.hidden)
+    countdown.textContent = Math.ceil((state.start - now) / 1000);
   $("#time").textContent =
     now < state.start
       ? "Ready in " + Math.ceil((state.start - now) / 1000)
@@ -287,3 +311,20 @@ function tick() {
 }
 setInterval(tick, 200);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+
+let feedback = false,
+  audio,
+  lastPlaced = -1;
+$("#feedback").onclick = (e) => {
+  feedback = !feedback;
+  e.currentTarget.setAttribute("aria-pressed", feedback);
+  if (feedback && window.AudioContext) {
+    audio ??= new AudioContext();
+    audio.resume();
+  }
+};
+$("#full").hidden = !document.fullscreenEnabled;
+$("#full").onclick = () =>
+  document.fullscreenElement
+    ? document.exitFullscreen()
+    : document.documentElement.requestFullscreen();

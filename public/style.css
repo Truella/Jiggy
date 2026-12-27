@@ -292,3 +292,218 @@ canvas {
     gap: 6px;
   }
 }
+[hidden] {
+  display: none !important;
+}
+button:disabled {
+  opacity: 0.52;
+  cursor: default;
+  transform: none;
+}
+.lobby .art {
+  width: 90px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.lobby .art:before,
+dialog .art:before {
+  inset: -1%;
+}
+dialog .art {
+  width: min(100%, 350px);
+  aspect-ratio: 1;
+}
+.lobby h3 {
+  text-align: left;
+  margin-bottom: 4px;
+}
+#settings,
+.invite,
+#tools,
+.player,
+#tray {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#settings,
+#tools {
+  justify-content: center;
+}
+#settings select,
+.invite button {
+  padding: 9px 4px;
+  text-align: center;
+  font-size: 14px;
+}
+#scan svg {
+  display: block;
+  margin: 8px auto;
+}
+.player {
+  padding: 6px;
+  text-align: left;
+  position: relative;
+  font-size: 14px;
+}
+.player strong {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 29px;
+  height: 29px;
+  background: var(--player);
+  color: white;
+}
+.player b {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.player span {
+  color: var(--player);
+}
+dialog .player button:not(#close) {
+  padding: 0;
+  width: 24px;
+  margin: 0;
+}
+.player progress {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: calc(100% - 40px);
+  accent-color: var(--player);
+  height: 5px;
+}
+#scores .player {
+  min-width: 165px;
+  max-width: 280px;
+}
+#tools {
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+#tools button {
+  font-size: 14px;
+  padding: 7px 12px;
+  background: #eee9df;
+}
+#tools [aria-pressed="true"] {
+  background: #27314f;
+  color: white;
+}
+.stage {
+  position: relative;
+}
+.stage canvas {
+  height: clamp(290px, 54vh, 800px);
+}
+#tray {
+  overflow: auto;
+  min-height: 74px;
+  background: #f5efe5;
+  border-radius: 16px;
+  padding: 6px;
+  margin-top: 6px;
+}
+#tray button {
+  padding: 0;
+  background: white;
+  border-radius: 12px;
+}
+#tray canvas {
+  width: 62px;
+  height: 62px;
+  background: transparent;
+  touch-action: auto;
+  cursor: pointer;
+}
+.chosen {
+  outline: 3px solid #ff753b;
+}
+#countdown {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #212a4666;
+  color: white;
+  font-size: 90px;
+  border-radius: 20px;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #countdown {
+    animation: pulse 1s infinite;
+  }
+  #result {
+    animation: cheer 0.55s;
+  }
+}
+@keyframes pulse {
+  50% {
+    font-size: 116px;
+  }
+}
+@keyframes cheer {
+  from {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.12);
+  }
+}
+@media (max-width: 650px) {
+  #tools button {
+    font-size: 12px;
+    padding: 7px 9px;
+  }
+  #bar button {
+    padding: 6px 11px;
+  }
+  .stage canvas {
+    height: 42vh;
+  }
+}
+.podium {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 5px;
+  margin: 16px auto;
+}
+.podium div {
+  background: #d9e6f5;
+  border-radius: 12px 12px 3px 3px;
+  width: 32%;
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  padding: 4px;
+}
+.podium [data-place="1"] {
+  background: #ffda82;
+  order: 2;
+}
+.podium [data-place="3"] {
+  background: #ffc6a5;
+  order: 3;
+}
+.podium b {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#details .player {
+  margin: 6px auto;
+}
+#result {
+  overflow-wrap: anywhere;
+}
+dialog:has(#result) .art {
+  width: 130px;
+}
