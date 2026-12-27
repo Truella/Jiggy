@@ -1,3 +1,4 @@
+import endpoint from "./endpoint.js";
 import { roster, lobby, podium } from "./room.js";
 import { board, drop, sizes } from "./engine.js";
 import { mount } from "./canvas.js";
@@ -70,6 +71,10 @@ function gallery(cat) {
   }
 }
 gallery("All puzzles");
+if (!endpoint) {
+  $("#join").hidden = true;
+  $("#home p").textContent = "Choose a picture and a grid size to play solo.";
+}
 const dialog = $("dialog");
 function modal(html) {
   $("#content").innerHTML = html;
@@ -108,12 +113,19 @@ function setup(img) {
         .join("") +
       "</select><button id=solo class=primary>" +
       icon("user-round") +
-      'Play solo</button><hr style="border:1px solid #eee;margin:20px 0 6px">' +
+      'Play solo</button><div id=roomOptions><hr style="border:1px solid #eee;margin:20px 0 6px">' +
       nickname +
       '<select id=mode aria-label="Multiplayer mode"><option>Together</option><option>Race</option><option value=Timed>Timed · 5 minutes</option></select><button id=create>' +
       icon("users-round") +
-      "Create room</button>",
+      "Create room</button></div>",
   );
+  if (!endpoint) {
+    $("#roomOptions").hidden = true;
+    $("#solo").insertAdjacentHTML(
+      "afterend",
+      "<p>Multiplayer is unavailable on this site.</p>",
+    );
+  }
   const saved = JSON.parse(localStorage.solo || "null");
   if (saved?.img === img) {
     const resume = document.createElement("button");
@@ -138,6 +150,12 @@ function setup(img) {
     connect({ img, n: +$("#size").value, mode: $("#mode").value });
 }
 function join(code = "") {
+  if (!endpoint) {
+    modal(
+      "<h2>Multiplayer unavailable</h2><p>This site has no room server connected yet. Choose a puzzle to play solo.</p>",
+    );
+    return;
+  }
   modal(
     '<h2>Join room</h2><input id=code placeholder="Room code" maxlength=6>' +
       nickname +
@@ -163,7 +181,7 @@ function connect(options, name = $("#nick").value) {
     (x) => x.toString(16).padStart(2, "0"),
   ).join(""));
   modal("<p>Connecting…</p>");
-  const ws = (socket = new WebSocket(location.origin.replace(/^http/, "ws")));
+  const ws = (socket = new WebSocket(endpoint));
   ws.onopen = () => send({ ...options, name, token });
   let initial = true;
   ws.onmessage = (e) => {

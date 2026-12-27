@@ -1,4 +1,4 @@
-const name = "jiggy-v2";
+const name = "jiggy-v3";
 self.oninstall = (e) =>
   e.waitUntil(
     caches
@@ -9,6 +9,7 @@ self.oninstall = (e) =>
           "/style.css",
           "/app.js",
           "/room.js",
+          "/endpoint.js",
           "/qr.js",
           "/canvas.js",
           "/engine.js",

@@ -1,0 +1,32 @@
+"""Run after npm run build without the Node server or a Vercel account."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory="dist")) as server:
+    Thread(target=server.serve_forever, daemon=True).start()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path="/usr/bin/chromium")
+        page = browser.new_page()
+        errors = []
+        page.on("pageerror", lambda err: errors.append(err))
+        page.set_default_timeout(5000)
+        response = page.goto(f"http://127.0.0.1:{server.server_port}/")
+        assert response.status == 200
+        page.wait_for_selector(".card")
+        assert page.locator(".card").count() == 12
+        page.locator(".card").first.click()
+        assert page.locator("#create").is_hidden()
+        page.click("#solo")
+        page.wait_for_selector("#tray button")
+        assert page.locator("#tray button").count() == 9
+        page.evaluate("navigator.serviceWorker.ready.then(() => true)")
+        page.context.set_offline(True)
+        page.reload()
+        page.wait_for_selector(".card")
+        assert not errors, errors
+        browser.close()
+    server.shutdown()
+print("Static homepage, 12 puzzles, solo board and offline reload passed")

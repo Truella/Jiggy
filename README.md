@@ -6,7 +6,7 @@ Jiggy is a multiplayer-first jigsaw puzzle web app. Friends can assemble one puz
 
 Use Node.js 22 or later. Run `npm ci`, then `npm start` and open http://localhost:3000. Set PORT to change the port. For local multiplayer, choose a picture and create a room. Join from another browser via the invite link or room code. On the same Wi-Fi, use the host computer’s LAN address in place of localhost on both devices. Click the Jiggy logo to leave.
 
-The prototype uses browser Canvas and native JavaScript modules with a Node.js WebSocket server. There is no build step. QR invitations use the MIT-licensed qrcode-generator package locally. The 12 illustrations were generated for Jiggy using OpenAI image generation and bundled as a WebP sheet. Nunito and Lucide notices are in LICENSE-nunito and LICENSE-lucide.
+The prototype uses browser Canvas and native JavaScript modules with a Node.js WebSocket server. Local play needs no build step. QR invitations use the MIT-licensed qrcode-generator package locally. The 12 illustrations were generated for Jiggy using OpenAI image generation and bundled as a WebP sheet. Nunito and Lucide notices are in LICENSE-nunito and LICENSE-lucide.
 
 - Solo keeps one in-progress game on this device. Select its picture to resume. Starting a fresh solo game replaces the save. Offline caching requires localhost or HTTPS and a successful initial load.
 - Hosts set the grid and mode and can remove guests in the lobby. Guests must confirm readiness again after a settings change. Share a code, link or QR image. A QR code requires a server address reachable by the other device. Host controls pass to the next connected player when the host leaves.
@@ -14,6 +14,12 @@ The prototype uses browser Canvas and native JavaScript modules with a Node.js W
 - Drag directly or tap an unplaced piece in the scrolling tray and tap its destination. Edges and Shuffle tray only affect your local tray. Toggle the faded guide or use Picture for a reference. Sound and vibration are opt-in and depend on browser support.
 - Active games reconnect automatically in the current tab while the server retains the room. Empty rooms expire after ten minutes.
 - Use on a trusted network. Public hosting, hardening against abuse, uploads and personal bests remain planned. Larger puzzles may need zooming, especially on phones. See the [roadmap](ROADMAP.md).
+
+## Deploy on Vercel
+
+Select the repository root as the project root. The checked-in `vercel.json` selects the Other preset, runs `npm run build` and publishes `dist`. This includes the QR module normally supplied by the Node server. Use the project defaults for installation and remove conflicting dashboard overrides. With Python Playwright and Chromium installed, run `npm run build` and `python tests/static.py` to check the default solo deployment.
+
+The static deployment supports solo play and offline caching. Multiplayer relies on a long-running WebSocket process with in-memory rooms. To connect an existing instance running `npm start`, set the public `JIGGY_WS_URL` build variable in Vercel to its secure WebSocket address, then redeploy. This value is visible in the client. Keep secrets out of it. Use a trusted network until the room server is hardened for public access. Local play still uses the same origin for both the site and rooms.
 
 ## Verify
 
