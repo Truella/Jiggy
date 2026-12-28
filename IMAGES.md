@@ -1,6 +1,6 @@
 # Puzzle image credits
 
-The 12 bundled illustrations in gallery.webp were generated for Jiggy with OpenAI image generation. The additional images below come from the [Ubuntu Budgie collection](https://github.com/UbuntuBudgie/budgie-wallpapers/blob/59addcde4b70d37cfd0460a50c9b9cd9dda6952a/debian/copyright). Each full image and thumbnail has been center-cropped, resized and encoded as WebP. These adaptations retain the license listed for each original.
+The 12 bundled illustrations in gallery.webp were generated for Jiggy with OpenAI image generation. The 48 images in the table below come from the [Ubuntu Budgie collection](https://github.com/UbuntuBudgie/budgie-wallpapers/blob/59addcde4b70d37cfd0460a50c9b9cd9dda6952a/debian/copyright). Each full image and thumbnail has been center-cropped, resized and encoded as WebP. These adaptations retain the license listed for each original.
 
 | ID | Jiggy title | Original | Credit | License |
 |---|---|---|---|---|
@@ -52,3 +52,7 @@ The 12 bundled illustrations in gallery.webp were generated for Jiggy with OpenA
 | 57 | Timber Curves | [wood_wooden_by_alex_klopcic.jpg](https://github.com/UbuntuBudgie/budgie-wallpapers/blob/59addcde4b70d37cfd0460a50c9b9cd9dda6952a/wood_wooden_by_alex_klopcic.jpg) | Alex Klopcic | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | 58 | Rainforest | [silent_sunrise_in_the_rainforest_by_eric_li.jpg](https://github.com/UbuntuBudgie/budgie-wallpapers/blob/59addcde4b70d37cfd0460a50c9b9cd9dda6952a/silent_sunrise_in_the_rainforest_by_eric_li.jpg) | Eric Li | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | 59 | Last Light | [boats-3051610cosmic.jpg](https://github.com/UbuntuBudgie/budgie-wallpapers/blob/59addcde4b70d37cfd0460a50c9b9cd9dda6952a/boats-3051610cosmic.jpg) | Quangpraha | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+
+## Daily additions
+
+[Daily image credits](public/daily.json) list the title, artist, license, category and date for each addition. The first entry has ID 60 and every subsequent ID increases by one. Entries with a source link point to their collection record. Entries with a filename refer to [this revision of Ubuntu Budgie wallpapers](https://github.com/UbuntuBudgie/budgie-wallpapers/tree/59addcde4b70d37cfd0460a50c9b9cd9dda6952a). Each picker also links to its source and license. We center-crop, resize and encode these images in WebP. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) adaptations retain that license. [CC0](https://creativecommons.org/publicdomain/zero/1.0/) includes public domain works made available under The Met's Open Access policy.

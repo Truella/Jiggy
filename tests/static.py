@@ -84,6 +84,33 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, dir
         page.wait_for_selector("#tray button:visible")
         assert page.inner_text("#progress") == "2 / 9"
         assert not errors, errors
+        # Advance a second client beyond the retirement threshold.
+        client = browser.new_page(service_workers="block")
+        client.set_default_timeout(5000)
+        client.on("pageerror", lambda err: errors.append(err))
+        client.add_init_script("""localStorage.favs = '[12]';
+            localStorage["times:13:3"] = JSON.stringify({Solo:{last:62,best:62}})""")
+        fake = [dict(item, date=f"2025-01-{d:02}") for d in range(1,12) for item in daily[:5]]
+        client.clock.set_fixed_time("2025-01-11T12:00:00Z")
+        client.route("**/daily.json", lambda r: r.fulfill(json=fake))
+        client.goto(page.url)
+        client.wait_for_selector(".card")
+        assert client.locator(".card").count() == 100
+        assert client.locator('img[src="thumb12.webp"]').count() == 0
+        client.get_by_text("New Today", exact=True).click()
+        assert client.locator(".card").count() == 5
+        assert client.locator(".newTag").count() == 5
+        client.click("#mine")
+        client.locator(".card").click()
+        assert client.inner_text(".picker h2") == "Turquoise Cove"
+        client.click("#close")
+        client.click("#completed")
+        client.locator(".card").click()
+        assert client.inner_text(".picker h2") == "Catnap"
+        assert client.inner_text("#sizes small") == "100%"
+        client.click("#solo")
+        client.wait_for_selector("#tray button:visible")
+        assert not errors, errors
         browser.close()
     server.shutdown()
 print("Static homepage, daily puzzles, solo board and offline reload passed")

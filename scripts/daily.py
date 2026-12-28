@@ -169,7 +169,7 @@ def publish(day, local=None):
         index = 60 + len(archive)
         image.save(PUBLIC / f"photo{index}.webp", quality=82)
         image.resize((420, 420), Image.Resampling.LANCZOS).save(PUBLIC / f"thumb{index}.webp", quality=75)
-        print(index, item["tags"][0], urlparse(item.get("source", BASE)).netloc)
+        print("::notice::Puzzle", index, item["tags"][0], urlparse(item.get("source", BASE)).netloc)
         archive.append(item)
     CATALOG.write_text(json.dumps(archive, ensure_ascii=False, indent=2)+"\n")
 

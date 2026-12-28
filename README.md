@@ -6,7 +6,7 @@ Jiggy is a multiplayer-first jigsaw puzzle web app. Friends can assemble one puz
 
 Use Node.js 22 or later. Run `npm ci`, then `npm start` and open http://localhost:3000. Set PORT to change the port. For local multiplayer, choose a picture and create a room. Join from another browser via the invite link or room code. On the same Wi-Fi, use the host computer’s LAN address in place of localhost on both devices. Click the Jiggy logo to leave.
 
-The prototype uses browser Canvas and native JavaScript modules with a Node.js WebSocket server. Local play needs no build step. QR invitations use the MIT-licensed qrcode-generator package locally. The library features [48 licensed photographs and artworks](IMAGES.md) alongside 12 original illustrations. The 12 illustrations were generated for Jiggy using OpenAI image generation and bundled as a WebP sheet. Nunito and Lucide notices are in LICENSE-nunito and LICENSE-lucide.
+The prototype uses browser Canvas and native JavaScript modules with a Node.js WebSocket server. Local play needs no build step. QR invitations use the MIT-licensed qrcode-generator package locally. The initial library included [48 licensed photographs and artworks](IMAGES.md) alongside 12 original illustrations. The 12 illustrations were generated for Jiggy using OpenAI image generation and bundled as a WebP sheet. Nunito and Lucide notices are in LICENSE-nunito and LICENSE-lucide.
 
 - My puzzles → Saved includes favorites and one solo save per picture and grid size on this device. Restart replaces only that save. Completed lists solved sizes, also marked 100% when choosing pieces. Offline caching requires localhost or HTTPS and a successful initial load.
 - Hosts set the grid and mode and can remove guests in the lobby. Guests must confirm readiness again after a settings change. Share a code, link or QR image. A QR code requires a server address reachable by the other device. Host controls pass to the next connected player when the host leaves.
@@ -59,6 +59,16 @@ The current budget is **$0** for development, testing and operation. No monetiza
 
 ## Later possibilities
 
-Custom rectangular grids, optional rotation, accounts, cross-device history, matchmaking, rankings, daily puzzles and tournaments are outside the first release.
+Custom rectangular grids, optional rotation, accounts, cross-device history, matchmaking, rankings and tournaments are outside the first release.
 
 [MIT license](LICENSE)
+
+## Daily library
+
+[Daily puzzles](https://github.com/Truella/Jiggy/actions/workflows/daily.yml) runs at 00:17 UTC. GitHub may delay scheduled jobs. A complete batch adds five new IDs across five categories. The first image leads the Daily Puzzle. The New Today filter and labels use the UTC publication date. Reload the library to see a new batch. The public gallery shows the newest 100 puzzles. My puzzles can still open any earlier ID.
+
+The generator checks Openverse and Wikimedia Commons for CC0 images, The Met for public domain paintings, and a licensed reserve from Ubuntu Budgie. It filters by subject, metadata, size, image detail and visual similarity. Automated screening can miss unsuitable images. The workflow resizes each crop to WebP, runs tests and builds before committing. Failed runs leave the previous deployment intact. Repeat runs on the same UTC day skip publication.
+
+To check sourcing, run the workflow manually with Preview selected. The preview generates the following day's batch on the runner and skips the push. To retry a failed publication, clear Preview. GitHub Actions uses its repository token for the push and the repository owner's Git identity on the commit. Keep GitHub Actions and Vercel connected. Scheduled workflows in public repositories can be disabled after 60 days of repository inactivity.
+
+The archive grows by five images and thumbnails per successful day. Monitor repository size and hosting quotas. Never remove, reorder or reuse catalog entries. If an image needs replacing, preserve its numeric ID. A separately hosted multiplayer server must update its catalog alongside the frontend.
