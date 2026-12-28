@@ -57,7 +57,15 @@ def api(url, **params):
     return json.loads(get(url + "?" + urlencode(params)))
 
 
+last_search = {}
+
+
 def candidates(source, term, rng):
+    # Space searches across the batch to respect anonymous provider limits.
+    interval = {"Openverse": 22, "Commons": 12, "Met": 1}[source]
+    if source in last_search:
+        time.sleep(max(0, last_search[source] + interval - time.monotonic()))
+    last_search[source] = time.monotonic()
     if source == "Met":
         base = "https://collectionapi.metmuseum.org/public/collection/v1/"
         ids = api(base+"search", q=term, hasImages="true", title="true").get("objectIDs") or []
@@ -69,12 +77,12 @@ def candidates(source, term, rng):
                 yield obj["title"], obj.get("artistDisplayName"), obj["primaryImage"], "https://www.metmuseum.org/art/collection/search/"+str(oid)
     elif source == "Commons":
         pages = api("https://commons.wikimedia.org/w/api.php", action="query", format="json",
-                    generator="search", gsrsearch=f'intitle:{term} filelicense:cc-zero',
+                    generator="search", gsrsearch=f'{term} filelicense:cc-zero',
                     gsrnamespace=6, gsrlimit=50, gsroffset=0,
                     prop="imageinfo", iiprop="url|extmetadata", iiextmetadatafilter="Artist|LicenseShortName")
         matches = list(pages.get("query", {}).get("pages", {}).values())
         if not matches:
-            print("::notice::Commons empty result", pages.get("error", {}).get("code", "no matches"))
+            print("Commons empty result", pages.get("error", {}).get("code", "no matches"))
         rng.shuffle(matches)
         for page in matches:
             info = page["imageinfo"][0]
@@ -85,7 +93,7 @@ def candidates(source, term, rng):
                 yield name, author, info["url"], "https://commons.wikimedia.org/?curid="+str(page["pageid"])
     else:
         results = api("https://api.openverse.org/v1/images/", q=term, license="cc0",
-                      mature="false", source="flickr", page_size=20, page=1)
+                      mature="false", source="flickr", page_size=20, page=rng.randint(1, 3))
         rng.shuffle(results["results"])
         for item in results["results"]:
             if item.get("license") == "cc0" and item.get("mature") is False:
@@ -144,7 +152,7 @@ def choose(tag, rng, seen, used, reserve, local):
                             source=link, license="CC0"), square, code
             print(f"{source} {term}: {count} matches, {attempts} image requests, {errors}")
         except Exception as err:
-            print("::notice::", source, tag, getattr(err, "code", type(err).__name__))
+            print(source, tag, getattr(err, "code", type(err).__name__))
         time.sleep(1)
     for item in reserve:
         file = item["file"]
