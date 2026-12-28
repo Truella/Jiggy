@@ -1,4 +1,6 @@
 """Manually triggered smoke test against the public Jiggy deployment."""
+import traceback
+
 from playwright.sync_api import sync_playwright, expect
 
 SITE = "https://jiggy-seven.vercel.app"
@@ -7,7 +9,11 @@ ROOMS = "wss://jiggy-server.onrender.com/"
 
 def play(browser, mode):
     host, guest = (browser.new_page() for _ in range(2))
-    host.goto(SITE, wait_until="domcontentloaded")
+    for page in (host, guest):
+        page.on("pageerror", lambda err: print("::warning::Browser error " + str(err).splitlines()[0][:180]))
+        page.on("websocket", lambda ws: ws.on("socketerror", lambda err: print("::warning::WebSocket error " + str(err)[:160])))
+    response = host.goto(SITE, wait_until="domcontentloaded")
+    assert response.ok, f"Homepage returned {response.status}"
     host.locator(".card").first.click()
     host.select_option("#mode", mode)
     with host.expect_websocket() as connection:
@@ -46,5 +52,14 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
         for mode in ("Together", "Race", "Timed"):
-            play(browser, mode)
+            try:
+                play(browser, mode)
+            except Exception as error:
+                frames = traceback.extract_tb(error.__traceback__)
+                step = [frame for frame in frames if frame.name == "play"]
+                print(f"::error::{mode} failed at {step[-1].line if step else 'startup'} - {str(error).splitlines()[0][:160]}")
+                for ctx in browser.contexts:
+                    for page in ctx.pages:
+                        print("::warning::Page state " + page.title()[:60] + " " + page.locator("body").inner_text()[:100].replace("\n"," "))
+                raise
         browser.close()
