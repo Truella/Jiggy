@@ -404,18 +404,46 @@ function join(code = "", name = "", error = "") {
   };
 }
 $("#join").onclick = () => join();
-const invite = new URLSearchParams(location.search).get("room");
-if (invite) join(invite);
+
 let socket,
   state,
   view,
   offset = 0;
 const send = (m) => socket?.readyState === 1 && socket.send(JSON.stringify(m));
-function connect(options, name = $("#nick").value) {
-  const token = (sessionStorage.token ??= Array.from(
-    crypto.getRandomValues(new Uint8Array(16)),
-    (x) => x.toString(16).padStart(2, "0"),
-  ).join(""));
+// Keep the room secret out of invitation URLs. A new tab in the same
+// browser can recover a seat without trusting player names.
+const seatKey = (code) => "jiggy:seat:" + code;
+function rememberedSeat(code) {
+  if (!/^[A-F0-9]{6}$/.test(code)) return;
+  try {
+    const seat = JSON.parse(localStorage.getItem(seatKey(code)));
+    if (seat?.expires > Date.now() && /^[a-f0-9]{32}$/.test(seat.token))
+      return seat;
+    if (seat) localStorage.removeItem(seatKey(code));
+  } catch {}
+}
+for (const key of Object.keys(localStorage))
+  if (key.startsWith("jiggy:seat:"))
+    rememberedSeat(key.slice("jiggy:seat:".length));
+const invite = new URLSearchParams(location.search)
+  .get("room")
+  ?.trim()
+  .toUpperCase();
+if (invite) {
+  const seat = rememberedSeat(invite);
+  join(invite, seat?.name);
+  if (seat && endpoint) $("#joinForm").requestSubmit();
+}
+function connect(options, name = $("#nick").value, previousToken) {
+  const seat = rememberedSeat(options.code);
+  const token =
+    previousToken ||
+    seat?.token ||
+    (options.code && sessionStorage.token) ||
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) =>
+      x.toString(16).padStart(2, "0"),
+    ).join("");
+  if (!name.trim() && seat) name = seat.name;
   const reconnecting = !!state?.code;
   const submit = options.code ? $("#enter") : $("#create");
   const label = options.code ? "Join room" : "Create room";
@@ -567,7 +595,7 @@ function connect(options, name = $("#nick").value) {
       clearTimeout(timer);
       clearTimeout(hint);
       if (event.code === 4001) {
-        location.href = "/";
+        location.replace("/");
         return;
       }
       if (established) {
@@ -575,7 +603,13 @@ function connect(options, name = $("#nick").value) {
         view = null;
         modal('<h2>Reconnecting…</h2><a href="/">Leave room</a>');
         $("#close").onclick = () => (location.href = "/");
-        setTimeout(() => connect({ code: state.code }, name), 1500);
+        setTimeout(() => {
+          // A background tab may only notice a lost connection after a
+          // different tab has taken over. Do not reclaim it automatically.
+          const current = rememberedSeat(state.code);
+          if (current && current.owner !== ref) return location.replace("/");
+          connect({ code: state.code }, name, token);
+        }, 1500);
         return;
       }
       if (!navigator.onLine)
@@ -603,6 +637,8 @@ function connect(options, name = $("#nick").value) {
   function receive(e) {
     const m = JSON.parse(e.data);
     if (m.error) {
+      if (m.error === "Room not found")
+        localStorage.removeItem(seatKey(options.code));
       if (!reconnecting && options.code) {
         stop();
         const message =
@@ -628,6 +664,20 @@ function connect(options, name = $("#nick").value) {
     }
     if (!established) {
       established = true;
+      name = m.scores[m.me].name;
+      try {
+        localStorage.setItem(
+          seatKey(m.code),
+          JSON.stringify({
+            token,
+            name,
+            owner: ref,
+            expires: Date.now() + 86400000,
+          }),
+        );
+      } catch {
+        sessionStorage.token = token;
+      }
       clearTimeout(timer);
       clearTimeout(hint);
       cancelConnection = undefined;

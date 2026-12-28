@@ -18,7 +18,7 @@ if cloudflare:
 def play(browser, mode):
     mobile = dict(viewport=dict(width=390, height=844), is_mobile=True, has_touch=True)
     host = browser.new_page(**mobile) if mode == "Race" else browser.new_page()
-    guest = browser.new_page()
+    guest = browser.new_context().new_page()
     for page in (host, guest):
         page.on("pageerror", lambda err: print("::warning::Browser error " + str(err).splitlines()[0][:180]))
         page.on("websocket", lambda ws: ws.on("socketerror", lambda err: print("::warning::WebSocket error " + str(err)[:160])))
@@ -37,8 +37,19 @@ def play(browser, mode):
     host.wait_for_selector("#copy", timeout=95000)
     assert host.url.startswith(SITE + "/?room=")
     guest.goto(host.url, wait_until="domcontentloaded")
+    guest.fill("#nick", "Polly")
     guest.click("#enter")
     guest.click("#ready")
+    if mode == "Together":
+        expect(host.locator("#start")).to_be_enabled()
+        previous = guest
+        guest = previous.context.new_page()
+        guest.goto(host.url, wait_until="domcontentloaded")
+        expect(guest.locator("#ready")).to_contain_text("Undo")
+        expect(guest.locator("#guests")).to_contain_text("Polly (you)")
+        expect(guest.locator("#guests .player")).to_have_count(2)
+        expect(previous.locator("#join")).to_be_visible()
+        print("::notice::Guest reclaimed the ready seat from another tab")
     host.click("#start")
     for page in (host, guest):
         page.wait_for_selector("#tray button:visible")
@@ -60,6 +71,16 @@ def play(browser, mode):
         host.mouse.move(x+cell, y, steps=5)
         host.mouse.up()
         expect(guest.locator("#progress")).to_have_text("2 / 9")
+        context = guest.context
+        guest.close()
+        guest = context.new_page()
+        guest.goto(SITE, wait_until="domcontentloaded")
+        guest.click("#join")
+        guest.fill("#code", host.url.split("room=")[1])
+        guest.click("#enter")
+        expect(guest.locator("#progress")).to_have_text("2 / 9")
+        expect(guest.locator("#scores")).to_contain_text("Polly (you)")
+        print("::notice::Guest rejoined the active puzzle by room code")
         remaining.remove(0)
         remaining.remove(3)
     for count, i in enumerate(remaining, 10-len(remaining)):
@@ -79,7 +100,7 @@ def play(browser, mode):
     assert host.inner_text("#result") == guest.inner_text("#result")
     print(f"::notice::{mode} completed by two clients with matching results")
     host.close()
-    guest.close()
+    guest.context.close()
 
 
 if __name__ == "__main__":

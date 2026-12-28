@@ -190,7 +190,15 @@ function disconnect(r, p, now) {
 }
 function addPlayer(r, m) {
   const found = r.players.find((q) => q.token === m.token);
-  if (found?.ws) return "Already connected";
+  if (found?.ws) {
+    // The player secret proves ownership even when a suspended tab still
+    // has a socket. Detach it before close can trigger any cleanup.
+    const previous = found.ws;
+    found.ws = null;
+    release(r, found);
+    previous.serializeAttachment?.(null);
+    previous.close(4001, "Room moved to another tab");
+  }
   if (!found && (r.start || r.players.length >= 8))
     return "Room full or in progress";
   const p = found || {

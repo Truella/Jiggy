@@ -25,18 +25,19 @@ if (origin) {
   });
   console.log("Health check and origin rejection passed");
 }
-async function join(code) {
+async function join(code, token = randomBytes(16).toString("hex")) {
   const url = new URL(endpoint);
   if (code && url.pathname === "/ws") url.searchParams.set("room", code);
   const ws = new WebSocket(url, { origin });
   clients.push(ws);
+  ws.token = token;
   ws.on("message", (data) => (ws.state = JSON.parse(data)));
   ws.on("open", () =>
     ws.send(
       JSON.stringify({
         code,
         name: "Player " + clients.length,
-        token: randomBytes(16).toString("hex"),
+        token,
         img: 1,
         n: 3,
         mode: "Together",
@@ -77,7 +78,13 @@ try {
   await until(() => guest.state.start && Date.now() > guest.state.start);
   send(guest, "grab", { id: 0 });
   await until(() => host.state.locks.includes(0));
-  guest.close();
+  const replacement = await join(code, guest.token);
+  await until(() => guest.readyState === 3);
+  assert.equal(replacement.state.me, 7);
+  assert.equal(replacement.state.scores.length, 8);
+  assert.equal(replacement.state.scores[7].name, guest.state.scores[7].name);
+  assert.equal(replacement.state.start, guest.state.start);
+  assert.deepEqual(replacement.state.owners, []);
   await until(() => !host.state.locks.length);
   send(host, "grab", { id: 0 });
   send(host, "drop", { id: 0, x: 0, y: 0 });

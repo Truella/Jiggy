@@ -73,6 +73,7 @@ export class PuzzleRoom extends DurableObject {
     }
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
+      if (!a) continue; // Superseded socket awaiting its close event.
       this.track(ws, a);
       if (!a.token) continue;
       const p = this.room?.players.find((q) => q.token === a.token);
