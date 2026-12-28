@@ -60,8 +60,7 @@ def api(url, **params):
 def candidates(source, term, rng):
     if source == "Met":
         base = "https://collectionapi.metmuseum.org/public/collection/v1/"
-        ids = api(base+"search", q=term, hasImages="true", isPublicDomain="true",
-                  medium="Paintings", title="true").get("objectIDs") or []
+        ids = api(base+"search", q=term, hasImages="true", title="true").get("objectIDs") or []
         for oid in rng.sample(ids, min(5, len(ids))):
             if not isinstance(oid, int):
                 continue
@@ -70,25 +69,33 @@ def candidates(source, term, rng):
                 yield obj["title"], obj.get("artistDisplayName"), obj["primaryImage"], "https://www.metmuseum.org/art/collection/search/"+str(oid)
     elif source == "Commons":
         pages = api("https://commons.wikimedia.org/w/api.php", action="query", format="json",
-                    generator="search", gsrsearch=f'intitle:{term} filetype:bitmap filelicense:cc-zero',
-                    gsrnamespace=6, gsrlimit=25, gsroffset=0,
+                    generator="search", gsrsearch=f'intitle:{term} filelicense:cc-zero',
+                    gsrnamespace=6, gsrlimit=50, gsroffset=0,
                     prop="imageinfo", iiprop="url|extmetadata", iiextmetadatafilter="Artist|LicenseShortName")
         matches = list(pages.get("query", {}).get("pages", {}).values())
+        if not matches:
+            print("::notice::Commons empty result", pages.get("error", {}).get("code", "no matches"))
         rng.shuffle(matches)
         for page in matches:
             info = page["imageinfo"][0]
             meta = info["extmetadata"]
-            if meta.get("LicenseShortName", {}).get("value") == "CC0":
+            if meta.get("LicenseShortName", {}).get("value") in ("CC0","CC0 1.0"):
                 name = page["title"][5:].rsplit(".", 1)[0]
                 author = re.sub("<[^>]+>", "", meta.get("Artist", {}).get("value", ""))
                 yield name, author, info["url"], "https://commons.wikimedia.org/?curid="+str(page["pageid"])
     else:
         results = api("https://api.openverse.org/v1/images/", q=term, license="cc0",
-                      mature="false", category="photograph", page_size=20, page=1)
+                      mature="false", source="flickr", page_size=20, page=1)
         rng.shuffle(results["results"])
         for item in results["results"]:
             if item.get("license") == "cc0" and item.get("mature") is False:
-                yield item["title"], item["creator"], item["url"], "https://openverse.org/image/"+item["id"]
+                # Older Flickr entries use farm hosts and small renditions.
+                path = urlparse(item["url"])
+                match = re.fullmatch(r"/(\d+)/(\d+_[a-fA-F0-9]+)(?:_[a-z])?\.jpg", path.path)
+                if not match or not re.fullmatch(r"(?:farm\d+|live)\.staticflickr\.com", path.netloc):
+                    continue
+                image = f"https://live.staticflickr.com/{match[1]}/{match[2]}_b.jpg"
+                yield item["title"], item["creator"], image, "https://openverse.org/image/"+item["id"]
 
 
 def fingerprint(im):
@@ -98,7 +105,7 @@ def fingerprint(im):
 
 def prepare(data, seen):
     with Image.open(io.BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as im:
-        if min(im.size) < 900 or im.width*im.height > Image.MAX_IMAGE_PIXELS or getattr(im, "is_animated", False):
+        if min(im.size) < 640 or max(im.size) < 1000 or im.width*im.height > Image.MAX_IMAGE_PIXELS or getattr(im, "is_animated", False):
             raise ValueError("Unsuitable dimensions")
         square = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"), (1200, 1200), Image.Resampling.LANCZOS)
     code = fingerprint(square)
@@ -128,11 +135,14 @@ def choose(tag, rng, seen, used, reserve, local):
                 try:
                     square, code = prepare(get(url), seen)
                 except Exception as err:
-                    errors.append(str(getattr(err, "code", type(err).__name__)))
+                    reason = str(err) if type(err) is ValueError and str(err) in (
+                        "Unsuitable dimensions", "Duplicate or low detail", "Unapproved media host", "Large response"
+                    ) else getattr(err, "code", type(err).__name__)
+                    errors.append(str(reason))
                     continue
                 return dict(name=title.strip()[:52], author=(artist or source)[:80], tags=[tag],
                             source=link, license="CC0"), square, code
-            print(f"::notice::{source} {term}: {count} matches, {attempts} image requests, {errors}")
+            print(f"{source} {term}: {count} matches, {attempts} image requests, {errors}")
         except Exception as err:
             print("::notice::", source, tag, getattr(err, "code", type(err).__name__))
         time.sleep(1)
