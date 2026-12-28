@@ -542,13 +542,55 @@ dialog img.art {
 dialog .lobby img.art {
   width: 90px;
 }
-.picker h2 {
-  margin: 0 26px 16px;
+
+.picker {
+  text-align: left;
+  padding: 2px 4px;
+}
+.puzzleSummary {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding-right: 24px;
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+.puzzleSummary h2 {
+  margin: 0 0 5px;
+  line-height: 1.15;
+  font-size: 22px;
 }
 .picker .art {
-  width: min(100%, 39vh);
-  margin-bottom: 8px;
-  border-radius: 13px;
+  width: clamp(80px, 25vw, 116px);
+  flex-shrink: 0;
+  margin: 0;
+  border-radius: 14px;
+}
+#playStyle {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: #f0ecf8;
+  border-radius: 14px;
+}
+#playStyle button {
+  flex: 1;
+  gap: 6px;
+  margin: 0;
+  padding: 11px 2px;
+  background: transparent;
+  border-radius: 11px;
+  font-size: 15px;
+  color: #6b617a;
+}
+#playStyle i {
+  width: 18px;
+  height: 18px;
+}
+#playStyle [aria-pressed="true"] {
+  background: white;
+  color: #5f3ca6;
+  box-shadow: 0 1px 5px #4f388525;
 }
 .picker small {
   font-size: 12px;
@@ -584,22 +626,103 @@ dialog .lobby img.art {
   font-size: 17px;
   padding: 14px;
 }
-#roomOptions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+
+#roomOptions label {
+  display: block;
+  margin: 15px 0 6px;
+  font-size: 15px;
+  font-weight: 800;
+}
+#roomOptions label span {
+  font-weight: 600;
+  color: #676078;
 }
 #roomOptions input,
 #roomOptions select {
-  min-width: 0;
-  background: #f6f4fa;
+  margin: 0;
+  border: 1.5px solid #c5bfd4;
+  background: #faf9fd;
+  border-radius: 12px;
+  font-size: 16px;
+  padding: 10px 12px;
+  min-height: 46px;
+}
+#roomOptions input {
+  cursor: text;
+}
+#roomOptions :is(select, input):focus {
+  outline: 3px solid #6546ab25;
+  border-color: #6546ab;
+}
+#modeHint {
+  display: block;
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+#record:empty {
+  display: none;
+}
+#roomOptions #create,
+#soloOptions .primary {
+  margin-top: 20px;
+}
+#networkStatus {
+  margin: 14px 0 0;
+  padding: 12px;
   border-radius: 12px;
   font-size: 14px;
-  padding: 10px;
+  line-height: 1.4;
+  color: #5d3d94;
+  background: #f3effc;
 }
-#create {
-  grid-column: 1/-1;
-  margin-top: 0;
+#roomOptions:has(#networkStatus) #modeHint {
+  display: none;
+}
+#roomOptions #networkStatus + #create {
+  margin-top: 10px;
+}
+@media (max-height: 740px) {
+  .puzzleSummary {
+    margin-bottom: 12px;
+  }
+  .picker .art {
+    width: 76px;
+  }
+  .picker h3,
+  #roomOptions label {
+    margin-top: 10px;
+  }
+  #networkStatus {
+    padding: 8px;
+    margin-top: 10px;
+  }
+}
+#networkStatus.failed {
+  background: #fff0f3;
+  color: #9d223e;
+}
+dialog button.busy {
+  opacity: 1;
+  cursor: wait;
+}
+.busy::before {
+  content: "";
+  width: 15px;
+  height: 15px;
+  border: 2px solid #ffffff66;
+  border-top-color: white;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .busy::before {
+    animation: spin 1s linear infinite;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 #categories {
   display: grid;

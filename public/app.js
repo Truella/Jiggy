@@ -204,17 +204,29 @@ function modal(html) {
   $("#content").innerHTML = html;
   dialog.showModal();
 }
-$("#close").onclick = () => dialog.close();
+let cancelConnection;
+function closeDialog() {
+  cancelConnection?.();
+  dialog.close();
+}
+$("#close").onclick = closeDialog;
 $("#help").onclick = () =>
   modal(
     "<h2>How to play</h2><p>Pick a picture and a grid size. Drag pieces onto the blank board. Pinch to zoom, then drag an empty area with one finger to pan. Use the eye for a movable reference. Expand the tray to select several pieces and send them to the board. Drag a loose piece back to the tray or use the brush to return all loose pieces.</p><p>Choose Together for a shared puzzle, Race to finish first, or Timed for a timed contest. Share your room code with friends.</p>",
   );
 dialog.oncancel = (e) => {
+  cancelConnection?.();
   if (socket && !view) location.href = "/";
 };
 $("#help").ariaLabel = "How to play";
-const nickname =
-  '<input id=nick placeholder="Nickname (optional)" maxlength=18>';
+function warmServer() {
+  if (!navigator.onLine || !endpoint.startsWith("wss:")) return;
+  const url = new URL("/healthz", endpoint);
+  url.protocol = "https:";
+  fetch(url, { mode: "no-cors", credentials: "omit", cache: "no-store" }).catch(
+    () => {},
+  );
+}
 function duration(seconds) {
   const s = Math.floor(seconds);
   return (
@@ -232,17 +244,27 @@ function setup(img, initialSize) {
   const credit = photo
     ? `<a target="_blank" rel="noopener" href="${escapeHtml(source)}">${escapeHtml(photo.author)}</a> · <a href="https://creativecommons.org/${license}" target="_blank" rel="noopener">${escapeHtml(photo.license)}</a> · Cropped`
     : "AI illustration · Jiggy";
-  modal(
-    "<div class=picker><h2>" +
-      escapeHtml(names[img]) +
-      "</h2>" +
-      art(img) +
-      "<small>" +
-      credit +
-      "</small><h3>Choose pieces</h3><div id=sizes></div><small id=record></small><button id=solo class=primary>Play solo</button></div><div id=roomOptions hidden>" +
-      nickname +
-      '<select id=mode aria-label="Multiplayer mode"><option>Together</option><option>Race</option><option value=Timed>Timed</option></select><button id=create>Create room</button></div>',
-  );
+  modal(`<div class="picker">
+    <div class="puzzleSummary">${art(img)}
+      <div><h2>${escapeHtml(names[img])}</h2><small>${credit}</small></div>
+    </div>
+    <div id="playStyle" role="group" aria-label="How to play" hidden>
+      <button id="single" aria-pressed="true">${icon("user-round")}Solo</button>
+      <button id="multi" aria-pressed="false">${icon("users-round")}Multiplayer</button>
+    </div>
+    <h3>Pieces</h3><div id="sizes"></div><small id="record"></small>
+    <div id="soloOptions"><button id="solo" class="primary">Play solo</button></div>
+    <form id="roomOptions" hidden>
+      <label for="mode">Game mode</label>
+      <select id="mode" aria-describedby="modeHint">
+        <option>Together</option><option>Race</option><option value="Timed">Timed</option>
+      </select>
+      <small id="modeHint"></small>
+      <label for="nick">Nickname <span>(optional)</span></label>
+      <input id="nick" placeholder="Play as a guest" maxlength="18" autocomplete="nickname">
+      <button id="create" class="primary">Create room</button>
+    </form>
+  </div>`);
   if (photo)
     $(".picker img").onerror = (e) => {
       e.target.onerror = null;
@@ -287,7 +309,27 @@ function setup(img, initialSize) {
     };
     $("#sizes").append(choice);
   }
-  if (endpoint) $("#roomOptions").hidden = false;
+  $("#playStyle").hidden = !endpoint;
+  function chooseStyle(multi) {
+    if (multi === !$("#roomOptions").hidden) return;
+    cancelConnection?.();
+    $("#single").setAttribute("aria-pressed", !multi);
+    $("#multi").setAttribute("aria-pressed", multi);
+    $("#soloOptions").hidden = multi;
+    $("#roomOptions").hidden = !multi;
+    if (multi) warmServer();
+  }
+  $("#single").onclick = () => chooseStyle(false);
+  $("#multi").onclick = () => chooseStyle(true);
+  const hints = {
+    Together: "Work together to finish one shared puzzle.",
+    Race: "Solve the same puzzle on separate boards. First to finish wins.",
+    Timed:
+      "Place the most pieces before time runs out. Set the timer in the lobby.",
+  };
+  $("#mode").onchange = () =>
+    ($("#modeHint").textContent = hints[$("#mode").value]);
+  $("#mode").onchange();
   $("#solo").onclick = () => {
     const n = size;
     update({
@@ -300,8 +342,10 @@ function setup(img, initialSize) {
       locks: [],
     });
   };
-  $("#create").onclick = () =>
+  $("#roomOptions").onsubmit = (event) => {
+    event.preventDefault();
     connect({ img, n: size, mode: $("#mode").value });
+  };
 }
 function join(code = "", name = "", error = "") {
   if (!endpoint) {
@@ -322,7 +366,8 @@ function join(code = "", name = "", error = "") {
       <input id="nick" placeholder="Play as a guest" maxlength="18" autocomplete="nickname">
       <button type="submit" class="primary" id="enter">Join room</button>
     </form>`);
-  $("#close").onclick = () => dialog.close();
+  $("#close").onclick = closeDialog;
+  if (!error) warmServer();
   const field = $("#code");
   field.value = code;
   $("#nick").value = name;
@@ -356,24 +401,162 @@ function connect(options, name = $("#nick").value) {
     crypto.getRandomValues(new Uint8Array(16)),
     (x) => x.toString(16).padStart(2, "0"),
   ).join(""));
-  modal(
-    '<h2 id="networkStatus" role="status">Connecting…</h2><p>Multiplayer can take a minute to wake up after a break.</p><a href="/">Back to library</a>',
-  );
-  $("#close").onclick = () => (location.href = "/");
-  const ws = (socket = new WebSocket(endpoint));
-  const timeout = setTimeout(() => ws.close(), 90000);
-  ws.onopen = () => send({ ...options, name, token });
-  let initial = true;
-  ws.onmessage = (e) => {
-    clearTimeout(timeout);
+  const reconnecting = !!state?.code;
+  const submit = options.code ? $("#enter") : $("#create");
+  const label = options.code ? "Join room" : "Create room";
+  let ws,
+    timer,
+    hint,
+    attempts = 0;
+  const started = Date.now();
+  if (reconnecting) {
+    modal('<h2>Reconnecting…</h2><a href="/">Leave room</a>');
+    $("#close").onclick = () => (location.href = "/");
+  } else {
+    cancelConnection?.();
+    submit.insertAdjacentHTML(
+      "beforebegin",
+      '<div id="networkStatus" role="status"></div>',
+    );
+    cancelConnection = () => {
+      stop();
+      $("#networkStatus")?.remove();
+    };
+    submit.closest("form").oninput = () => {
+      if (!submit.disabled) cancelConnection?.();
+    };
+  }
+  function lock(busy) {
+    if (reconnecting) return;
+    for (const el of dialog.querySelectorAll("#sizes button, input, select"))
+      el.disabled = busy;
+    submit.disabled = busy;
+    submit.textContent = busy
+      ? options.code
+        ? "Joining room…"
+        : "Creating room…"
+      : label;
+    submit.classList.toggle("busy", busy);
+  }
+  function status(text) {
+    if (reconnecting) return;
+    $("#networkStatus").textContent = text;
+    submit.scrollIntoView({ block: "nearest" });
+  }
+  function stop() {
+    clearTimeout(timer);
+    clearTimeout(hint);
+    if (ws) {
+      ws.onmessage = ws.onopen = ws.onclose = null;
+      ws.close();
+    }
+    socket = null;
+    lock(false);
+    cancelConnection = undefined;
+  }
+  function failed(message) {
+    stop();
+    if (reconnecting) {
+      modal(
+        '<h2>Connection lost</h2><p id="roomError"></p><button id="retry" class="primary">Try again</button><a href="/">Leave room</a>',
+      );
+      $("#roomError").textContent = message;
+      $("#retry").onclick = () => connect(options, name);
+      return;
+    }
+    status(message);
+    $("#networkStatus").classList.add("failed");
+    submit.textContent = "Try again";
+    cancelConnection = () => {
+      $("#networkStatus")?.remove();
+      submit.textContent = label;
+      cancelConnection = undefined;
+    };
+  }
+  function attempt() {
+    if (!navigator.onLine)
+      return failed("You’re offline. Reconnect to play with friends.");
+    attempts++;
+    lock(true);
+    status(
+      attempts === 1
+        ? "Contacting the room server…"
+        : "Trying again automatically…",
+    );
+    try {
+      ws = socket = new WebSocket(endpoint);
+    } catch {
+      return failed("Couldn’t connect to multiplayer. Try again later.");
+    }
+    hint = setTimeout(
+      () =>
+        status("The server may be waking up. This can take about a minute."),
+      3000,
+    );
+    const remaining = 90000 - (Date.now() - started);
+    timer = setTimeout(
+      () => {
+        // Only retry a stalled handshake before any room request has been sent.
+        if (
+          ws.readyState === 0 &&
+          attempts < 4 &&
+          Date.now() - started < 80000
+        ) {
+          ws.close();
+        } else {
+          failed(
+            "The server took too long to respond. Check your connection and try again.",
+          );
+        }
+      },
+      Math.max(1, Math.min(attempts < 4 ? 20000 : 90000, remaining)),
+    );
+    ws.onopen = () => {
+      clearTimeout(hint);
+      status(
+        options.code ? "Checking your room code…" : "Setting up your room…",
+      );
+      send({ ...options, name, token });
+    };
+    ws.onmessage = receive;
+    ws.onclose = (event) => {
+      clearTimeout(timer);
+      clearTimeout(hint);
+      if (event.code === 4001) {
+        location.href = "/";
+        return;
+      }
+      if (established) {
+        view?.destroy();
+        view = null;
+        modal('<h2>Reconnecting…</h2><a href="/">Leave room</a>');
+        $("#close").onclick = () => (location.href = "/");
+        setTimeout(() => connect({ code: state.code }, name), 1500);
+        return;
+      }
+      if (
+        navigator.onLine &&
+        attempts < 4 &&
+        Date.now() - started < 80000 &&
+        event.code !== 1008
+      ) {
+        status("Connection interrupted. Retrying automatically…");
+        timer = setTimeout(attempt, 1500 * attempts);
+      } else
+        failed(
+          navigator.onLine
+            ? "Couldn’t reach multiplayer. Please try again."
+            : "You’re offline. Reconnect to play with friends.",
+        );
+    };
+  }
+  let established = false;
+  attempt();
+  function receive(e) {
     const m = JSON.parse(e.data);
     if (m.error) {
-      socket = null;
-      if (state) state.done = Date.now();
-      $("#close").onclick = () => (location.href = "/");
-      ws.onclose = null;
-      ws.close();
-      if (!state && options.code) {
+      if (!reconnecting && options.code) {
+        stop();
         const message =
           m.error === "Room not found"
             ? "Room not found. Check the code with your host."
@@ -382,40 +565,29 @@ function connect(options, name = $("#nick").value) {
               : m.error;
         return join(options.code, name, message);
       }
-      modal('<p id="roomError"></p><a href="/">Back to library</a>');
-      $("#roomError").textContent =
-        state && m.error === "Room not found"
-          ? "This room expired or the server restarted. Create a new room to play again."
-          : m.error;
-      return;
+      if (reconnecting && m.error === "Room not found") {
+        stop();
+        modal(
+          '<p>This room expired or the server restarted. Create a new room to play again.</p><a href="/">Back to library</a>',
+        );
+        return;
+      }
+      return failed(m.error);
     }
     if (m.cursor !== undefined) {
       view?.cursor(m);
       return;
     }
-    if (initial) {
+    if (!established) {
+      established = true;
+      clearTimeout(timer);
+      clearTimeout(hint);
+      cancelConnection = undefined;
       dialog.close();
-      initial = false;
     }
     offset = m.now - Date.now();
     update(m);
-  };
-  ws.onclose = (event) => {
-    clearTimeout(timeout);
-    if (event.code === 4001) {
-      location.href = "/";
-      return;
-    }
-    if (state?.code) {
-      view?.destroy();
-      view = null;
-      modal('<h2>Reconnecting…</h2><a href="/">Leave room</a>');
-      setTimeout(() => connect({ code: state.code }, name), 1500);
-      return;
-    }
-    modal("<h2>Disconnected</h2><button id=retry>Reconnect</button>");
-    $("#retry").onclick = () => connect(options, name);
-  };
+  }
 }
 function update(m) {
   if (!m.b) m.b = state.b;

@@ -24,9 +24,57 @@ def points(p,pc):
 def drag(p,pc):
  x,y,X,Y=points(p,pc)
  p.mouse.move(x,y);p.mouse.down();p.mouse.move(X,Y,steps=3);p.mouse.up()
+def check_creation():
+ p=browser.new_page(viewport=dict(width=360,height=700),has_touch=True,is_mobile=True)
+ p.set_default_timeout(6500)
+ errors=[]
+ p.on('pageerror',lambda e: errors.append(e))
+ p.goto('http://localhost:3000')
+ p.locator('.card').first.tap()
+ assert p.is_visible('#solo') and p.is_hidden('#create')
+ p.tap('#multi')
+ assert p.is_hidden('#solo')
+ p.get_by_role('button',name='400',exact=True).tap()
+ p.select_option('#mode','Timed')
+ p.fill('#nick','Sky')
+ p.context.set_offline(True)
+ p.tap('#create')
+ assert 'offline' in p.inner_text('#networkStatus')
+ assert p.inner_text('#create')=='Try again'
+ assert p.evaluate('document.querySelector("dialog").scrollHeight<=document.querySelector("dialog").clientHeight')
+ p.context.set_offline(False)
+ # Simulate a slow handshake. Switching to solo must cancel the pending socket.
+ p.evaluate("""window.RealSocket=WebSocket; window.WebSocket=class {
+   constructor(){window.pending=this}
+   close(){this.closed=true}
+ };true""")
+ p.tap('#create')
+ p.get_by_text('The server may be waking up.',exact=False).wait_for()
+ assert p.is_disabled('#create')
+ p.tap('#single')
+ assert p.evaluate('pending.closed && !pending.onmessage')
+ assert p.is_visible('#solo')
+ p.tap('#multi')
+ assert p.input_value('#mode')=='Timed' and p.input_value('#nick')=='Sky'
+ assert p.inner_text('#sizes [aria-pressed=true]')=='400'
+ # Interrupt the first connection, then let the automatic retry reach the server.
+ p.evaluate("""window.WebSocket=class {
+   constructor(){window.WebSocket=RealSocket;setTimeout(()=>this.onclose({code:1006}),10)}
+ };true""")
+ p.tap('#create')
+ p.get_by_text('Retrying automatically',exact=False).wait_for()
+ p.wait_for_selector('#copy')
+ assert 'Sky' in p.inner_text('#guests')
+ assert p.input_value('[aria-label=Pieces]')=='20'
+ assert p.input_value('[aria-label="Game mode"]')=='Timed'
+ assert not errors,errors
+ p.close()
+ print('Mobile creation, offline retry, cancellation and automatic recovery passed')
+check_creation()
 def check_join():
  host=page()
  host.locator('.card').first.click()
+ host.click('#multi')
  host.click('#create')
  host.wait_for_selector('#copy')
  code=host.url.split('room=')[1]
@@ -63,7 +111,7 @@ def check_join():
 check_join()
 for mode in ['Together','Race','Timed']:
  a=page();b=page();inspect(a);inspect(b)
- a.locator('.card').first.click();a.select_option('#mode',mode);a.click('#create');a.wait_for_selector('#copy')
+ a.locator('.card').first.click();a.click('#multi');a.select_option('#mode',mode);a.click('#create');a.wait_for_selector('#copy')
  b.goto(a.url);b.click('#enter');b.wait_for_selector('#ready')
  assert a.is_disabled('#start')
  b.click('#ready')

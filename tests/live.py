@@ -15,6 +15,7 @@ def play(browser, mode):
     response = host.goto(SITE, wait_until="domcontentloaded")
     assert response.ok, f"Homepage returned {response.status}"
     host.locator(".card").first.click()
+    host.click("#multi")
     host.select_option("#mode", mode)
     with host.expect_websocket() as connection:
         host.click("#create")
