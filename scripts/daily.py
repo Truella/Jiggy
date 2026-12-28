@@ -74,12 +74,12 @@ def candidates(source, term, rng):
                 continue
             obj = json.loads(get(base+"objects/"+str(oid)))
             if obj.get("isPublicDomain") and obj.get("primaryImage"):
-                yield obj["title"], obj.get("artistDisplayName"), obj["primaryImage"], "https://www.metmuseum.org/art/collection/search/"+str(oid)
+                yield obj["title"], obj.get("artistDisplayName"), obj["primaryImage"], "https://www.metmuseum.org/art/collection/search/"+str(oid), "CC0"
     elif source == "Commons":
         pages = api("https://commons.wikimedia.org/w/api.php", action="query", format="json",
-                    generator="search", gsrsearch=f'{term} filelicense:cc-zero',
-                    gsrnamespace=6, gsrlimit=50, gsroffset=0,
-                    prop="imageinfo", iiprop="url|extmetadata", iiextmetadatafilter="Artist|LicenseShortName")
+                    generator="search", gsrsearch=f'intitle:{term}',
+                    gsrnamespace=6, gsrlimit=50, gsroffset=rng.randrange(4)*50,
+                    prop="imageinfo", iiprop="url|extmetadata", iiextmetadatafilter="Artist|LicenseShortName|Restrictions|Credit|Attribution")
         matches = list(pages.get("query", {}).get("pages", {}).values())
         if not matches:
             print("Commons empty result", pages.get("error", {}).get("code", "no matches"))
@@ -87,13 +87,17 @@ def candidates(source, term, rng):
         for page in matches:
             info = page["imageinfo"][0]
             meta = info["extmetadata"]
-            if meta.get("LicenseShortName", {}).get("value") in ("CC0","CC0 1.0"):
+            lic = meta.get("LicenseShortName", {}).get("value")
+            if lic in ("CC0", "CC0 1.0", "CC BY-SA 4.0") and "Restrictions" not in meta:
                 name = page["title"][5:].rsplit(".", 1)[0]
                 author = re.sub("<[^>]+>", "", meta.get("Artist", {}).get("value", ""))
-                yield name, author, info["url"], "https://commons.wikimedia.org/?curid="+str(page["pageid"])
+                if lic == "CC BY-SA 4.0" and (not author.strip() or len(author)>80 or meta.get("Attribution")):
+                    continue
+                license_id = "CC-BY-SA-4.0" if lic == "CC BY-SA 4.0" else "CC0"
+                yield name, author, info["url"], "https://commons.wikimedia.org/?curid="+str(page["pageid"]), license_id
     else:
         results = api("https://api.openverse.org/v1/images/", q=term, license="cc0",
-                      mature="false", source="flickr", page_size=20, page=rng.randint(1, 3))
+                      mature="false", source="flickr", page_size=20, page=1)
         rng.shuffle(results["results"])
         for item in results["results"]:
             if item.get("license") == "cc0" and item.get("mature") is False:
@@ -103,7 +107,7 @@ def candidates(source, term, rng):
                 if not match or not re.fullmatch(r"(?:farm\d+|live)\.staticflickr\.com", path.netloc):
                     continue
                 image = f"https://live.staticflickr.com/{match[1]}/{match[2]}_b.jpg"
-                yield item["title"], item["creator"], image, "https://openverse.org/image/"+item["id"]
+                yield item["title"], item["creator"], image, "https://openverse.org/image/"+item["id"], "CC0"
 
 
 def fingerprint(im):
@@ -133,11 +137,11 @@ def choose(tag, rng, seen, used, reserve, local):
             attempts = 0
             count = 0
             errors = []
-            for title, artist, url, link in candidates(source, term, rng):
+            for title, artist, url, link, license_id in candidates(source, term, rng):
                 count += 1
                 if not title or term not in title.lower() or BLOCK.search(title) or link in used:
                     continue
-                if attempts >= 3:
+                if attempts >= 5:
                     break
                 attempts += 1
                 try:
@@ -149,10 +153,10 @@ def choose(tag, rng, seen, used, reserve, local):
                     errors.append(str(reason))
                     continue
                 return dict(name=title.strip()[:52], author=(artist or source)[:80], tags=[tag],
-                            source=link, license="CC0"), square, code
-            print(f"{source} {term}: {count} matches, {attempts} image requests, {errors}")
+                            source=link, license=license_id), square, code
+            print(f"::notice::{source} {term}: {count} matches, {attempts} image requests, {errors}")
         except Exception as err:
-            print(source, tag, getattr(err, "code", type(err).__name__))
+            print("::notice::",source, tag, getattr(err, "code", type(err).__name__))
         time.sleep(1)
     for item in reserve:
         file = item["file"]
