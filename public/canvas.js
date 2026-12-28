@@ -175,6 +175,14 @@ export function mount(state, playing, move) {
   }
   function refresh() {
     const { b, locks } = state();
+    const hasEdges = b.some((p) => p.tray && p.g >= 0 && p.edges.includes(0));
+    if (!hasEdges && edges) {
+      edges = false;
+      tray.scrollLeft = 0;
+      tray.scrollTop = 0;
+    }
+    $("#edges").disabled = !hasEdges;
+    $("#edges").setAttribute("aria-pressed", edges);
     for (const [id, button] of thumbs) {
       const p = b[id];
       button.hidden = !p.tray || p.g < 0 || (edges && !p.edges.includes(0));
@@ -246,10 +254,24 @@ export function mount(state, playing, move) {
       d = devicePixelRatio;
     canvas.width = w * d;
     canvas.height = h * d;
-    scale = (zoom * Math.min(w, h)) / (n + 0.2);
+    const side = (Math.min(w, h) * n) / (n + 0.2);
+    // Clip the magnified view to the same square at every scale.
+    const limit = (side * (zoom - 1)) / 2;
+    ox = Math.max(-limit, Math.min(limit, ox));
+    oy = Math.max(-limit, Math.min(limit, oy));
+    scale = (side * zoom) / n;
+    canvas.style.cursor = zoom > 1 ? "grab" : "default";
+    $("#minus").disabled = zoom === 1;
+    $("#plus").disabled = zoom === 8;
+
     left = (w - scale * n) / 2 + ox;
     top = (h - scale * n) / 2 + oy;
     ctx.scale(d, d);
+    if (zoom > 1) {
+      ctx.beginPath();
+      ctx.rect((w - side) / 2, (h - side) / 2, side, side);
+      ctx.clip();
+    }
     ctx.translate(left, top);
     ctx.scale(scale, scale);
     ctx.fillStyle = "#c6bdd8";
@@ -312,43 +334,77 @@ export function mount(state, playing, move) {
     ox = oy = 0;
     draw();
   }
-  function change(f) {
-    const next = Math.min(8, Math.max(0.6, zoom * f));
-    ox *= next / zoom;
-    oy *= next / zoom;
+  const pointers = new Map();
+  const center = () => ({
+    x: canvas.clientWidth / 2,
+    y: canvas.clientHeight / 2,
+  });
+  function change(f, anchor = center(), target = anchor) {
+    const next = Math.min(8, Math.max(1, zoom * f));
+    const mid = center();
+    ox = target.x - mid.x + ((ox + mid.x - anchor.x) * next) / zoom;
+    oy = target.y - mid.y + ((oy + mid.y - anchor.y) * next) / zoom;
     zoom = next;
     draw();
   }
-  document.querySelector("#fit").onclick = fit;
-  document.querySelector("#plus").onclick = () => change(1.4);
-  document.querySelector("#minus").onclick = () => change(1 / 1.4);
+  function pinch() {
+    const [a, b] = pointers.values();
+    return {
+      x: (a.x + b.x) / 2,
+      y: (a.y + b.y) / 2,
+      d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+    };
+  }
+  function inside(e) {
+    const mid = center(),
+      half = (n * scale) / zoom / 2;
+    return (
+      Math.max(Math.abs(e.offsetX - mid.x), Math.abs(e.offsetY - mid.y)) <= half
+    );
+  }
+  $("#plus").onclick = () => change(1.4);
+  $("#minus").onclick = () => change(1 / 1.4);
   canvas.onwheel = (e) => {
     e.preventDefault();
-    change(e.deltaY > 0 ? 0.88 : 1.14);
+    if (!drag && !pointers.size)
+      change(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)), {
+        x: e.offsetX,
+        y: e.offsetY,
+      });
   };
   canvas.onpointerdown = (e) => {
-    if (drag || !playing() || expanded()) return;
+    if (
+      !playing() ||
+      expanded() ||
+      pointers.size >= 2 ||
+      (drag && !pointers.size)
+    )
+      return;
     canvas.setPointerCapture(e.pointerId);
-    const x = (e.offsetX - left) / scale,
-      y = (e.offsetY - top) / scale;
-    if (selected !== undefined) {
-      const id = selected;
-      selected = undefined;
-      move("grab", id);
-      move("drop", id, Math.round(x - 0.5), Math.round(y - 0.5));
-      refresh();
+    pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+    if (pointers.size === 2) {
+      if (drag?.p) move("cancel", drag.p.id);
+      drawer.classList.remove("returning");
+      drag = null;
+      draw();
       return;
     }
-    const p = order.findLast(
-      (q) =>
-        !q.tray &&
-        q.g >= 0 &&
-        !state().locks.includes(q.g) &&
-        Math.abs(q.x + 0.5 - x) < 0.54 &&
-        Math.abs(q.y + 0.5 - y) < 0.54,
-    );
+    const x = (e.offsetX - left) / scale,
+      y = (e.offsetY - top) / scale;
+    const p =
+      selected === undefined &&
+      inside(e) &&
+      order.findLast(
+        (q) =>
+          !q.tray &&
+          q.g >= 0 &&
+          !state().locks.includes(q.g) &&
+          Math.abs(q.x + 0.5 - x) < 0.54 &&
+          Math.abs(q.y + 0.5 - y) < 0.54,
+      );
     drag = {
       id: e.pointerId,
+      tap: selected !== undefined && inside(e),
       x: e.clientX,
       y: e.clientY,
       ox,
@@ -362,6 +418,15 @@ export function mount(state, playing, move) {
     draw();
   };
   canvas.onpointermove = (e) => {
+    if (pointers.has(e.pointerId)) {
+      const before = pointers.size === 2 ? pinch() : null;
+      pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+      if (before) {
+        const after = pinch();
+        change(after.d / before.d, before, after);
+        return;
+      }
+    }
     if (!drag && playing() && performance.now() - last > 55) {
       last = performance.now();
       move(
@@ -374,6 +439,7 @@ export function mount(state, playing, move) {
     if (drag?.id !== e.pointerId) return;
     const x = e.clientX - drag.x,
       y = e.clientY - drag.y;
+    if (Math.hypot(x, y) > 6) drag.tap = false;
     if (drag.p) {
       drag.dx = x / scale;
       drag.dy = y / scale;
@@ -385,29 +451,58 @@ export function mount(state, playing, move) {
         last = performance.now();
         move("cursor", drag.p.id, drag.p.x + drag.dx, drag.p.y + drag.dy);
       }
-    } else {
+    } else if (zoom > 1 && !drag.tap) {
       ox = drag.ox + x;
       oy = drag.oy + y;
     }
     draw();
   };
-  canvas.onpointerup = canvas.onpointercancel = (e) => {
-    if (drag?.id !== e.pointerId) return;
-    const { p, dx, dy } = drag;
-    drag = null;
-    drawer.classList.remove("returning");
-    if (p) {
-      const action =
-        e.type === "pointercancel"
-          ? "cancel"
-          : e.clientY >= drawer.getBoundingClientRect().top
-            ? "return"
-            : "drop";
-      if (action === "return" && edges) $("#edges").click();
-      move(action, p.id, p.x + dx, p.y + dy);
-    }
-    draw();
-  };
+  canvas.onpointerup =
+    canvas.onpointercancel =
+    canvas.onlostpointercapture =
+      (e) => {
+        if (!pointers.delete(e.pointerId)) return;
+        if (pointers.size) {
+          const [[id, point]] = pointers;
+          const rect = canvas.getBoundingClientRect();
+          drag = { id, x: rect.left + point.x, y: rect.top + point.y, ox, oy };
+          return;
+        }
+        if (drag?.id !== e.pointerId) return;
+        if (
+          drag.tap &&
+          selected !== undefined &&
+          e.type === "pointerup" &&
+          inside(e)
+        ) {
+          const id = selected;
+          selected = undefined;
+          drag = null;
+          move("grab", id);
+          move(
+            "drop",
+            id,
+            Math.floor((e.offsetX - left) / scale),
+            Math.floor((e.offsetY - top) / scale),
+          );
+          refresh();
+          return;
+        }
+        const { p, dx, dy } = drag;
+        drag = null;
+        drawer.classList.remove("returning");
+        if (p) {
+          const action =
+            e.type !== "pointerup"
+              ? "cancel"
+              : e.clientY >= drawer.getBoundingClientRect().top
+                ? "return"
+                : "drop";
+          if (action === "return" && edges) $("#edges").click();
+          move(action, p.id, p.x + dx, p.y + dy);
+        }
+        draw();
+      };
   // The reference floats over the board without blocking play.
   const picture = $("#picture");
   const togglePicture = () => {

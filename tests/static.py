@@ -20,7 +20,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, dir
         page.locator(".card").first.click()
         assert page.locator("#create").is_hidden()
         page.click("#solo")
-        page.wait_for_selector("#tray button")
+        page.wait_for_selector("#tray button:visible")
         assert page.locator("#tray button").count() == 9
         page.evaluate("navigator.serviceWorker.ready.then(() => true)")
         page.context.set_offline(True)
@@ -33,7 +33,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, dir
         page.locator("#categories").get_by_text("Animals", exact=True).click()
         page.locator(".card").first.click()
         page.click("#solo")
-        page.wait_for_selector("#tray button")
+        page.wait_for_selector("#tray button:visible")
         page.click("#expand")
         assert page.locator("#drawer.expanded").is_visible()
         page.locator("#tray button").first.click()
@@ -43,7 +43,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, dir
         page.click("#sendPieces")
         assert page.locator("#tray button:visible").count() == 7
         assert page.inner_text("#progress") == "0 / 9"
-        piece = page.evaluate("JSON.parse(localStorage.solo).b.find(p => !p.tray)")
+        piece = page.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('save:')).flatMap(k=>JSON.parse(localStorage[k]).b).find(p=>!p.tray)")
         rect = page.locator(".stage canvas").bounding_box()
         scale = min(rect["width"], rect["height"]) / 3.2
         cx = rect["x"] + rect["width"] / 2
@@ -66,6 +66,19 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, dir
         page.mouse.click(cx-scale,cy-scale)
         assert page.inner_text("#progress") == "2 / 9"
         assert page.evaluate("buzzes") == [12]
+        page.reload()
+        page.click("#mine")
+        page.locator(".card").filter(has_text="22%").first.click()
+        page.get_by_role("button", name="25", exact=True).click()
+        assert page.is_hidden("#resume")
+        page.click("#solo")
+        page.wait_for_selector("#tray button:visible")
+        page.reload()
+        page.click("#mine")
+        page.locator(".card").filter(has_text="22%").click()
+        page.click("#resume")
+        page.wait_for_selector("#tray button:visible")
+        assert page.inner_text("#progress") == "2 / 9"
         assert not errors, errors
         browser.close()
     server.shutdown()

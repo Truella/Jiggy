@@ -19,7 +19,19 @@ const names = [
 ];
 import { photos } from "./photos.js";
 names.push(...photos.map((p) => p.name));
-const savedGame = JSON.parse(localStorage.solo || "null");
+const saveKey = (img, n) => "save:" + img + ":" + n;
+if (localStorage.solo) {
+  const { img, n } = JSON.parse(localStorage.solo);
+  localStorage.setItem(saveKey(img, n), localStorage.solo);
+  localStorage.removeItem("solo");
+}
+const saves = Object.keys(localStorage)
+  .filter((key) => key.startsWith("save:"))
+  .map((key) => JSON.parse(localStorage.getItem(key)))
+  .sort((a, b) => b.start - a.start);
+const recordsFor = (img, n) =>
+  JSON.parse(localStorage.getItem("times:" + img + ":" + n) || "{}");
+const solved = (img, n) => Object.keys(recordsFor(img, n)).length > 0;
 const fav = JSON.parse(localStorage.favs || "[]");
 const photographs = photos.map((_, i) => i + 12);
 const categories = {
@@ -74,36 +86,62 @@ feature.innerHTML =
   "Play now</span></div>" +
   art(featured);
 feature.onclick = $("#daily").onclick = () => setup(featured);
-function gallery(cat = "All") {
+function gallery(cat = "All", tab = "saved") {
   const mine = cat === "My puzzles";
-  const ids = mine
-    ? [...new Set([...(savedGame ? [savedGame.img] : []), ...fav])]
-    : categories[cat];
+  const completed = mine && tab === "completed";
+  $("#collections").hidden = !mine;
+  for (const button of $("#collections").children) {
+    button.setAttribute("aria-pressed", button.id === tab);
+    button.onclick = () => gallery(cat, button.id);
+  }
+  const entries = !mine
+    ? categories[cat].map((img) => ({
+        img,
+        save: saves.find((s) => s.img === img),
+      }))
+    : completed
+      ? categories.All.flatMap((img) =>
+          sizes.filter((n) => solved(img, n)).map((n) => ({ img, n })),
+        )
+      : [
+          ...saves.map((save) => ({ img: save.img, save })),
+          ...fav
+            .filter((img) => !saves.some((s) => s.img === img))
+            .map((img) => ({ img })),
+        ];
   feature.hidden = mine;
   $("#mine").classList.toggle("current", mine);
   $("#library").classList.toggle("current", !mine);
   $(".strip").hidden = mine;
   $("h1").textContent = mine ? cat : "Library";
-  $("#total").textContent = ids.length + " puzzles";
+  $("#total").textContent =
+    entries.length + (entries.length === 1 ? " puzzle" : " puzzles");
   for (const btn of $("#filters").children)
     btn.classList.toggle("active", btn.textContent === cat);
-  $("#grid").innerHTML = ids.length ? "" : "Tap a heart to save a puzzle here.";
-  for (const i of ids) {
+  $("#grid").innerHTML = entries.length
+    ? ""
+    : completed
+      ? "Finish a puzzle to see it here."
+      : "Tap a heart to save a puzzle here.";
+  for (const { img: i, n, save } of entries) {
     const a = document.createElement("article");
-    const saved = savedGame?.img === i;
+    const badge = completed
+      ? n * n + " pcs · 100%"
+      : save
+        ? save.n * save.n +
+          " pcs · " +
+          Math.floor(
+            (100 * save.b.filter((p) => p.g < 0).length) / save.b.length,
+          ) +
+          "%"
+        : "";
     a.innerHTML =
       '<button class=card aria-label="' +
       names[i] +
+      (badge ? " · " + badge : "") +
       '">' +
       art(i, true) +
-      (saved
-        ? "<span class=badge>Resume · " +
-          Math.round(
-            (savedGame.b.filter((p) => p.g < 0).length / savedGame.b.length) *
-              100,
-          ) +
-          "%</span>"
-        : "") +
+      (badge ? "<span class=badge>" + badge + "</span>" : "") +
       '</button><button aria-label="Favorite ' +
       names[i] +
       '" aria-pressed="' +
@@ -113,12 +151,12 @@ function gallery(cat = "All") {
       '">' +
       icon("heart") +
       "</button>";
-    a.firstChild.onclick = () => setup(i);
+    a.firstChild.onclick = () => setup(i, n ?? save?.n);
     a.lastChild.onclick = () => {
       if (fav.includes(i)) fav.splice(fav.indexOf(i), 1);
       else fav.push(i);
       localStorage.favs = JSON.stringify(fav);
-      if (mine) gallery(cat);
+      if (mine) gallery(cat, tab);
       else {
         a.lastChild.classList.toggle("on", fav.includes(i));
         a.lastChild.setAttribute("aria-pressed", fav.includes(i));
@@ -153,19 +191,18 @@ gallery();
 if (!endpoint) $("#join").hidden = true;
 for (const [id, label, symbol] of [
   ["shuffle", "Shuffle tray", "shuffle"],
-  ["edges", "Edge pieces", "frame"],
+  ["edges", "Edge pieces only", "edge"],
   ["brush", "Return loose pieces to tray", "brush-cleaning"],
   ["reference", "View picture", "eye"],
   ["minus", "Zoom out", "zoom-out"],
   ["plus", "Zoom in", "zoom-in"],
-  ["fit", "Fit board", "scan"],
+
   ["feedback", "Sound and vibration", "volume-2"],
-  ["full", "Fullscreen", "maximize"],
 ]) {
   const button = document.createElement("button");
   button.id = id;
   button.title = button.ariaLabel = label;
-  button.innerHTML = icon(symbol);
+  button.innerHTML = icon(symbol) + (id === "edges" ? "Edges" : "");
   if (["edges", "reference", "feedback"].includes(id))
     button.setAttribute("aria-pressed", false);
   $("#tools").append(button);
@@ -178,7 +215,7 @@ function modal(html) {
 $("#close").onclick = () => dialog.close();
 $("#help").onclick = () =>
   modal(
-    "<h2>How to play</h2><p>Pick a picture and a grid size. Drag pieces onto the blank board. Use the eye for a movable reference. Expand the tray to select several pieces and send them to the board. Drag a loose piece back to the tray or use the brush to return all loose pieces.</p><p>Choose Together for a shared puzzle, Race to finish first, or Timed for a timed contest. Share your room code with friends.</p>",
+    "<h2>How to play</h2><p>Pick a picture and a grid size. Drag pieces onto the blank board. Pinch to zoom, then drag an empty area with one finger to pan. Use the eye for a movable reference. Expand the tray to select several pieces and send them to the board. Drag a loose piece back to the tray or use the brush to return all loose pieces.</p><p>Choose Together for a shared puzzle, Race to finish first, or Timed for a timed contest. Share your room code with friends.</p>",
   );
 dialog.oncancel = (e) => {
   if (socket && !view) location.href = "/";
@@ -192,7 +229,7 @@ function duration(seconds) {
     Math.floor(s / 60) + " min " + String(s % 60).padStart(2, "0") + " sec"
   );
 }
-function setup(img) {
+function setup(img, initialSize) {
   const photo = photos[img - 12];
   const credit = photo
     ? '<a target="_blank" rel="noopener" href="https://github.com/UbuntuBudgie/budgie-wallpapers/blob/59addcde4b70d37cfd0460a50c9b9cd9dda6952a/' +
@@ -223,11 +260,20 @@ function setup(img) {
       e.target.onerror = null;
       e.target.src = "thumb" + img + ".webp";
     };
-  let size = 3;
+  let size = initialSize ?? saves.find((s) => s.img === img)?.n ?? 3;
+  const resume = document.createElement("button");
+  resume.className = "primary";
+  resume.id = "resume";
+  $("#solo").before(resume);
   function showRecord() {
-    const records = JSON.parse(
-      localStorage.getItem("times:" + img + ":" + size) || "{}",
-    );
+    const saved = saves.find((s) => s.img === img && s.n === size);
+    resume.hidden = !saved;
+    $("#solo").classList.toggle("primary", !saved);
+    resume.textContent = "Resume solo · " + size * size + " pieces";
+    resume.onclick = () =>
+      update({ ...saved, start: Date.now() - saved.elapsed });
+    $("#solo").textContent = saved ? "Restart solo" : "Play solo";
+    const records = recordsFor(img, size);
     $("#record").textContent = Object.entries(records)
       .map(
         ([mode, r]) =>
@@ -239,6 +285,11 @@ function setup(img) {
   for (const n of sizes) {
     const choice = document.createElement("button");
     choice.textContent = n * n;
+    if (solved(img, n)) {
+      const mark = document.createElement("small");
+      mark.textContent = "100%";
+      choice.append(mark);
+    }
     choice.setAttribute("aria-pressed", n === size);
     choice.onclick = () => {
       size = n;
@@ -249,14 +300,6 @@ function setup(img) {
     $("#sizes").append(choice);
   }
   if (endpoint) $("#roomOptions").hidden = false;
-  const saved = JSON.parse(localStorage.solo || "null");
-  if (saved?.img === img) {
-    const resume = document.createElement("button");
-    resume.textContent = "Resume solo · " + saved.n * saved.n + " pieces";
-    resume.onclick = () =>
-      update({ ...saved, start: Date.now() - saved.elapsed });
-    $("#solo").after(resume);
-  }
   $("#solo").onclick = () => {
     const n = size;
     update({
@@ -357,9 +400,10 @@ function update(m) {
       }
   }
   if (m.mode === "Solo") {
-    if (m.done) localStorage.removeItem("solo");
+    const key = saveKey(m.img, m.n);
+    if (m.done) localStorage.removeItem(key);
     else
-      localStorage.solo = JSON.stringify({
+      localStorage[key] = JSON.stringify({
         ...m,
         elapsed: Date.now() - m.start,
       });
@@ -492,8 +536,3 @@ $("#feedback").onclick = (e) => {
   localStorage.feedback = feedback ? "on" : "off";
   e.currentTarget.setAttribute("aria-pressed", feedback);
 };
-$("#full").hidden = !document.fullscreenEnabled;
-$("#full").onclick = () =>
-  document.fullscreenElement
-    ? document.exitFullscreen()
-    : document.documentElement.requestFullscreen();

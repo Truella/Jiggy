@@ -84,7 +84,18 @@ pcs=p.evaluate("""async()=>{const {board}=await import('/engine.js');Date.now=()
 p.tap('#solo')
 p.evaluate('Date.now=()=>137345')
 cdp=p.context.new_cdp_session(p)
-for pc in pcs:
+p.tap('#edges')
+assert p.locator('#tray button:visible').count()==8
+def gesture(cx,cy,start,end):
+ for kind,offsets in [('touchStart',start),('touchMove',end),('touchEnd',[])]:
+  pts=[dict(id=i+1,x=cx+dx,y=cy) for i,dx in enumerate(offsets)]
+  cdp.send('Input.dispatchTouchEvent',dict(type=kind,touchPoints=pts))
+def snapshot():
+ return p.locator('.stage canvas').screenshot()
+for pc in sorted(pcs,key=lambda pc:pc['id']==4):
+ if pc['id']==4:
+  assert p.is_disabled('#edges') and p.get_attribute('#edges','aria-pressed')=='false'
+  assert p.locator('#tray button:visible').count()==1
  r=p.locator('.stage canvas').bounding_box()
  s=min(r['width'],r['height'])/3.2
  X=r['x']+r['width']/2+s*(pc['c']-1)
@@ -95,12 +106,30 @@ for pc in pcs:
  x,y=box['x']+box['width']/2,box['y']+box['height']/2
  for typ,pts in [('touchStart',[dict(x=x,y=y)]),('touchMove',[dict(x=X,y=Y)]),('touchEnd',[])]:
   cdp.send('Input.dispatchTouchEvent',dict(type=typ,touchPoints=pts))
+ if pc['id']==0:
+  cx,cy=r['x']+r['width']/2,r['y']+r['height']/2
+  base=snapshot()
+  gesture(cx,cy,[0],[45])
+  assert snapshot()==base
+  gesture(cx,cy,[-50,50],[-90,90])
+  zoomed=snapshot()
+  assert zoomed!=base and p.is_enabled('#minus')
+  gesture(cx,cy,[0],[45])
+  assert snapshot()!=zoomed
+  gesture(cx,cy,[-100,100],[-35,35])
+  assert p.is_disabled('#minus') and snapshot()==base
+  print("fixed board, pinch and pan ok")
 print(p.inner_text('#progress'))
 p.wait_for_selector('#result',timeout=3000)
 assert '2 min 05 sec' in p.inner_text('#details')
 assert p.evaluate('JSON.parse(localStorage["times:12:3"]).Solo.best')==125
 p.goto('http://localhost:3000')
+p.tap('#mine')
+p.tap('#completed')
+assert p.inner_text('.badge')=='9 pcs · 100%'
 p.locator('.card').first.tap()
+assert p.locator('#sizes small').count()==1
+assert '100%' in p.inner_text('#sizes button[aria-pressed=true]')
 p.get_by_role('button',name='400',exact=True).tap()
 p.tap('#solo')
 p.wait_for_selector('#tray button')
