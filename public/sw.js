@@ -1,4 +1,4 @@
-const name = "jiggy-v6";
+const name = "jiggy-v7";
 self.oninstall = (e) =>
   e.waitUntil(
     caches
@@ -7,6 +7,8 @@ self.oninstall = (e) =>
         c.addAll([
           "/",
           "/photos.js",
+          "/library.js",
+          "/daily.json",
           ...Array.from(
             { length: 48 },
             (_, i) => "/thumb" + (12 + i) + ".webp",
@@ -31,7 +33,14 @@ self.oninstall = (e) =>
           "/user-round.svg",
           "/app.webmanifest",
         ]),
-      ),
+      )
+      .then(async () => {
+        const c = await caches.open(name);
+        const daily = await (await c.match("/daily.json")).json();
+        await c.addAll(
+          daily.map((_, i) => "/thumb" + (60 + i) + ".webp").slice(-100),
+        );
+      }),
   );
 self.onactivate = (e) =>
   e.waitUntil(
@@ -56,7 +65,12 @@ self.onfetch = (e) => {
       try {
         const res = await fetch(request);
         if (res.ok) {
-          if (photo) await cache.put(request, res.clone()).catch(() => {});
+          if (
+            photo ||
+            /^\/thumb\d+\.webp$/.test(url.pathname) ||
+            url.pathname === "/daily.json"
+          )
+            await cache.put(request, res.clone()).catch(() => {});
           return res;
         }
         if (!photo) return res;

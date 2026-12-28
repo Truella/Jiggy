@@ -33,25 +33,19 @@ const recordsFor = (img, n) =>
   JSON.parse(localStorage.getItem("times:" + img + ":" + n) || "{}");
 const solved = (img, n) => Object.keys(recordsFor(img, n)).length > 0;
 const fav = JSON.parse(localStorage.favs || "[]");
-const photographs = photos.map((_, i) => i + 12);
-const categories = {
-  All: [...photographs, ...names.slice(0, 12).map((_, i) => i)],
-};
-for (const tag of [
-  "Nature",
-  "Animals",
-  "Colors",
-  "Travel",
-  "Flowers",
-  "Food",
-  "Objects",
-  "Water",
-  "Art",
-]) {
-  const ids = photographs.filter((i) => photos[i - 12].tags.includes(tag));
-  if (ids.length) categories[tag] = ids;
+import { library } from "./library.js";
+const date = new Date();
+const { archive, categories, fresh, featured } = library(
+  photos,
+  date.toISOString().slice(0, 10),
+);
+function escapeHtml(value) {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
 }
-categories.Illustrations = names.slice(0, 12).map((_, i) => i);
 const icon = (i) => '<i style="--i:url(' + i + '.svg)"></i>';
 const art = (i, thumb = false) =>
   i < 12
@@ -66,21 +60,18 @@ const art = (i, thumb = false) =>
       (thumb ? "thumb" : "photo") +
       i +
       '.webp">';
-const date = new Date();
-const featured =
-  12 +
-  (Math.floor(
-    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000,
-  ) %
-    photos.length);
 const feature = $("#feature");
 feature.innerHTML =
   "<div class=featureCopy><span>" +
   icon("calendar-days") +
   "Daily puzzle · " +
-  date.toLocaleDateString("en", { month: "short", day: "numeric" }) +
+  date.toLocaleDateString("en", {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+  }) +
   "</span><strong>" +
-  names[featured] +
+  escapeHtml(names[featured]) +
   '</strong><span class="primary play">' +
   icon("play") +
   "Play now</span></div>" +
@@ -100,7 +91,7 @@ function gallery(cat = "All", tab = "saved") {
         save: saves.find((s) => s.img === img),
       }))
     : completed
-      ? categories.All.flatMap((img) =>
+      ? archive.flatMap((img) =>
           sizes.filter((n) => solved(img, n)).map((n) => ({ img, n })),
         )
       : [
@@ -137,13 +128,14 @@ function gallery(cat = "All", tab = "saved") {
         : "";
     a.innerHTML =
       '<button class=card aria-label="' +
-      names[i] +
+      escapeHtml(names[i]) +
       (badge ? " · " + badge : "") +
       '">' +
       art(i, true) +
+      (!mine && fresh.includes(i) ? '<span class="newTag">New</span>' : "") +
       (badge ? "<span class=badge>" + badge + "</span>" : "") +
       '</button><button aria-label="Favorite ' +
-      names[i] +
+      escapeHtml(names[i]) +
       '" aria-pressed="' +
       fav.includes(i) +
       '" class="like ' +
@@ -231,22 +223,18 @@ function duration(seconds) {
 }
 function setup(img, initialSize) {
   const photo = photos[img - 12];
+  const source =
+    photo?.source ??
+    "https://github.com/UbuntuBudgie/budgie-wallpapers/blob/59addcde4b70d37cfd0460a50c9b9cd9dda6952a/" +
+      encodeURIComponent(photo?.file);
+  const license =
+    photo?.license === "CC0" ? "publicdomain/zero/1.0/" : "licenses/by-sa/4.0/";
   const credit = photo
-    ? '<a target="_blank" rel="noopener" href="https://github.com/UbuntuBudgie/budgie-wallpapers/blob/59addcde4b70d37cfd0460a50c9b9cd9dda6952a/' +
-      photo.file +
-      '">' +
-      photo.author +
-      '</a> · <a href="https://creativecommons.org/' +
-      (photo.license === "CC0"
-        ? "publicdomain/zero/1.0"
-        : "licenses/by-sa/4.0") +
-      '/" target="_blank" rel="noopener">' +
-      photo.license +
-      "</a> · Cropped"
+    ? `<a target="_blank" rel="noopener" href="${escapeHtml(source)}">${escapeHtml(photo.author)}</a> · <a href="https://creativecommons.org/${license}" target="_blank" rel="noopener">${escapeHtml(photo.license)}</a> · Cropped`
     : "AI illustration · Jiggy";
   modal(
     "<div class=picker><h2>" +
-      names[img] +
+      escapeHtml(names[img]) +
       "</h2>" +
       art(img) +
       "<small>" +

@@ -1010,3 +1010,17 @@ body.playing {
   opacity: 0.42;
   cursor: default;
 }
+.newTag {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  background: #6546ab;
+  color: white;
+  border-radius: 16px;
+  padding: 4px 11px;
+  font-weight: 800;
+  font-size: 12px;
+}
+.featureCopy strong {
+  overflow-wrap: anywhere;
+}

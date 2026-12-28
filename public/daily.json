@@ -1,0 +1,57 @@
+[
+  {
+    "name": "Mountain Light",
+    "tags": [
+      "Nature"
+    ],
+    "file": "mountain_by_sigi_sagi.jpg",
+    "author": "sigisagi",
+    "license": "CC-BY-SA-4.0",
+    "date": "2026-12-28",
+    "hash": "0f1b0347072a4b07"
+  },
+  {
+    "name": "Casting at Sunset",
+    "tags": [
+      "Water"
+    ],
+    "file": "fish-3062034cosmic.jpg",
+    "author": "Quangpraha",
+    "license": "CC0",
+    "date": "2026-12-28",
+    "hash": "030f2383939b8303"
+  },
+  {
+    "name": "Saint Honorat",
+    "tags": [
+      "Travel"
+    ],
+    "file": "eglise-saint-honorat-by-peter-heeling.jpg",
+    "author": "Peter Heeling",
+    "license": "CC0",
+    "date": "2026-12-28",
+    "hash": "313999b978901f3f"
+  },
+  {
+    "name": "Latte Break",
+    "tags": [
+      "Food"
+    ],
+    "file": "coffee_latte_by_matt_hoffman.jpg",
+    "author": "Matt Hoffman",
+    "license": "CC0",
+    "date": "2026-12-28",
+    "hash": "1511919689191c1d"
+  },
+  {
+    "name": "Spring Blossom",
+    "tags": [
+      "Flowers"
+    ],
+    "file": "blossom_by_monika_murren.jpg",
+    "author": "Monika Murren",
+    "license": "CC0",
+    "date": "2026-12-28",
+    "hash": "19372767c7911bcb"
+  }
+]

@@ -1,3 +1,4 @@
+import daily from "./daily.json" with { type: "json" };
 export const photos = [
   {
     name: "Turquoise Cove",
@@ -336,3 +337,4 @@ export const photos = [
     file: "boats-3051610cosmic.jpg",
   },
 ];
+photos.push(...daily);

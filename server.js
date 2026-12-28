@@ -10,6 +10,7 @@ const server = createServer(async (req, res) => {
   const mime = {
     html: "text/html",
     js: "text/javascript",
+    json: "application/json",
     css: "text/css",
     svg: "image/svg+xml",
     webp: "image/webp",

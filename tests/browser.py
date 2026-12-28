@@ -122,7 +122,7 @@ for pc in sorted(pcs,key=lambda pc:pc['id']==4):
 print(p.inner_text('#progress'))
 p.wait_for_selector('#result',timeout=3000)
 assert '2 min 05 sec' in p.inner_text('#details')
-assert p.evaluate('JSON.parse(localStorage["times:12:3"]).Solo.best')==125
+assert p.evaluate('JSON.parse(localStorage[Object.keys(localStorage).find(k=>k.startsWith("times:"))]).Solo.best')==125
 p.goto('http://localhost:3000')
 p.tap('#mine')
 p.tap('#completed')
