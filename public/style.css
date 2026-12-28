@@ -335,10 +335,6 @@ dialog .player button:not(#close) {
 }
 #result {
   overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 dialog:has(#result) .art {
   width: 130px;
