@@ -24,7 +24,7 @@ The prototype uses browser Canvas and native JavaScript modules with a Node.js W
 1. Sign in to Render, select your workspace, and name the Blueprint `jiggy` if prompted. If using the dashboard directly, choose **New → Blueprint** and connect **Truella/Jiggy** on **main** with the root `render.yaml`.
 2. Check that the plan is **Free** for one web service named `jiggy-server`. Approve only the free service. No database, disk or API key is needed.
 3. Once **Live**, open the assigned HTTPS URL. The service hosts the game and room server together. Check `/healthz` for `{"status":"ok"}` and try an invite from a second device.
-4. To play from the existing Vercel site, use the assigned hostname with `wss://` as described below. Solo saves belong to each site's browser storage.
+4. The production Vercel build connects to `wss://jiggy-server.onrender.com` by default. Solo saves belong to each site's browser storage.
 
 Render supplies the port and public URL. WebSocket origins include that URL and the exact sites listed in `JIGGY_ORIGINS` (comma-separated). The Blueprint includes `https://jiggy-seven.vercel.app`. If the production domain changes, update the list. Origin checks and rate limits are basic safeguards, not player authentication.
 
@@ -34,9 +34,11 @@ Free instances can sleep when idle. Rooms are in memory and end on restart or re
 
 Select the repository root as the project root. The checked-in `vercel.json` selects the Other preset, runs `npm run build` and publishes `dist`. This includes the QR module normally supplied by the Node server. Use the project defaults for installation and remove conflicting dashboard overrides. With Python Playwright and Chromium installed, run `npm run build` and `python tests/static.py` to check the default solo deployment.
 
-The static deployment supports solo play and offline caching. Multiplayer relies on a long-running WebSocket process with in-memory rooms. To connect an existing instance running `npm start`, set the public `JIGGY_WS_URL` build variable in Vercel to its secure WebSocket address, then redeploy. This value is visible in the client. Keep secrets out of it. Local play still uses the same origin for both the site and rooms.
+Local static builds and previews default to solo play and offline caching. Production on Vercel also enables multiplayer. Multiplayer relies on a long-running WebSocket process with in-memory rooms. To connect an existing instance running `npm start`, set the public `JIGGY_WS_URL` build variable in Vercel to its secure WebSocket address, then redeploy. This value is visible in the client. Keep secrets out of it. Local play still uses the same origin for both the site and rooms.
 
 ## Verify
+
+Run **Live multiplayer** manually in GitHub Actions after both hosts finish deploying. It checks the Render health endpoint, opens two browser sessions on the Vercel production domain, joins a private invite, and finishes a 9-piece puzzle in each multiplayer mode. It uses no account credentials.
 
 Run `npm test` for deterministic generation and placement tests. With the server running on port 3000, run `node tests/room.mjs` for eight-player checks. With that server, Python Playwright and /usr/bin/chromium installed, run `python tests/browser.py` for multiplayer, offline and touch checks.
 

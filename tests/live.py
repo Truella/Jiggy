@@ -1,0 +1,50 @@
+"""Manually triggered smoke test against the public Jiggy deployment."""
+from playwright.sync_api import sync_playwright, expect
+
+SITE = "https://jiggy-seven.vercel.app"
+ROOMS = "wss://jiggy-server.onrender.com/"
+
+
+def play(browser, mode):
+    host, guest = (browser.new_page() for _ in range(2))
+    host.goto(SITE, wait_until="domcontentloaded")
+    host.locator(".card").first.click()
+    host.select_option("#mode", mode)
+    with host.expect_websocket() as connection:
+        host.click("#create")
+    assert connection.value.url == ROOMS
+    host.wait_for_selector("#copy", timeout=95000)
+    assert host.url.startswith(SITE + "/?room=")
+    guest.goto(host.url, wait_until="domcontentloaded")
+    guest.click("#enter")
+    guest.click("#ready")
+    host.click("#start")
+    for page in (host, guest):
+        page.wait_for_selector("#tray button:visible")
+        page.wait_for_selector("#countdown", state="hidden")
+    for i in range(9):
+        player = guest if mode == "Together" and i % 2 else host
+        player.get_by_role("button", name=f"Piece {i+1}", exact=True).click()
+        board = player.locator(".stage canvas")
+        box = board.bounding_box()
+        cell = min(box["width"], box["height"]) / 3.2
+        board.click(position=dict(x=box["width"]/2 + (i%3-1)*cell,
+                                  y=box["height"]/2 + (i//3-1)*cell))
+        expect(host.locator("#progress")).to_have_text(f"{i+1} / 9", timeout=10000)
+        if i < 8:
+            shared = i+1 if mode == "Together" else 0
+            expect(guest.locator("#progress")).to_have_text(f"{shared} / 9", timeout=10000)
+    for page in (host, guest):
+        expect(page.locator("#result")).to_be_visible(timeout=10000)
+    assert host.inner_text("#result") == guest.inner_text("#result")
+    print(f"::notice::{mode} completed by two clients with matching results")
+    host.close()
+    guest.close()
+
+
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="chrome")
+        for mode in ("Together", "Race", "Timed"):
+            play(browser, mode)
+        browser.close()

@@ -1,7 +1,12 @@
 import { copyFile, cp, writeFile } from "node:fs/promises";
 
 // Vercel serves this directory without starting the Node room server.
-const endpoint = process.env.JIGGY_WS_URL?.trim() || "";
+// Keep previews and independent static builds offline unless explicitly configured.
+const endpoint =
+  process.env.JIGGY_WS_URL?.trim() ??
+  (process.env.VERCEL_ENV === "production"
+    ? "wss://jiggy-server.onrender.com"
+    : "");
 if (endpoint) {
   const url = new URL(endpoint);
   if (url.protocol !== "wss:" || url.username || url.password || url.hash)
