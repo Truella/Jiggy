@@ -193,6 +193,14 @@ for (const [id, label, symbol] of [
 ]) {
   const button = document.createElement("button");
   button.id = id;
+  const caption = {
+    shuffle: "Shuffle",
+    brush: "Return",
+    reference: "Preview",
+    minus: "Zoom out",
+    plus: "Zoom in",
+  }[id];
+  if (caption) button.dataset.caption = caption;
   button.title = button.ariaLabel = label;
   button.innerHTML = icon(symbol) + (id === "edges" ? "Edges" : "");
   if (["edges", "reference", "feedback"].includes(id))

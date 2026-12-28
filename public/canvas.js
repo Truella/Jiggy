@@ -47,6 +47,17 @@ export function mount(state, playing, move) {
     drawer = $("#drawer"),
     submit = $("#sendPieces");
   const expanded = () => drawer.classList.contains("expanded");
+  const sideTray = () =>
+    getComputedStyle(drawer).getPropertyValue("--side-tray").trim() === "1";
+  const overTray = (e) => {
+    const bounds = drawer.getBoundingClientRect();
+    return (
+      e.clientX >= bounds.left &&
+      e.clientX <= bounds.right &&
+      e.clientY >= bounds.top &&
+      e.clientY <= bounds.bottom
+    );
+  };
   $("#expand").onclick = () => {
     drawer.classList.toggle("expanded");
     $("#expand").setAttribute("aria-expanded", expanded());
@@ -72,7 +83,7 @@ export function mount(state, playing, move) {
     if (expanded()) $("#expand").click();
     move("sweep");
     fit();
-    tray.scrollLeft = 0;
+    tray.scrollTo(0, 0);
   };
 
   function populate() {
@@ -96,41 +107,52 @@ export function mount(state, playing, move) {
         } else selected = selected === id ? undefined : id;
         refresh();
       };
-      // Vertical drags place a piece while horizontal swipes scroll the tray.
+      // Swipe along the tray to scroll and drag toward the board to pick up.
       let from,
         swiping = false,
         sliding = false;
       button.onpointerdown = (e) => {
-        if (
-          !playing() ||
-          drag ||
-          button.disabled ||
-          $("#drawer").classList.contains("expanded")
-        )
+        if (expanded()) {
+          // Touch drags can end without a click. Don't suppress the next selection.
+          swiping = sliding = false;
           return;
+        }
+        if (!playing() || drag || button.disabled) return;
         button.setPointerCapture(e.pointerId);
-        from = { x: e.clientX, y: e.clientY, scroll: tray.scrollLeft };
+        const side = sideTray();
+        from = {
+          x: e.clientX,
+          y: e.clientY,
+          side,
+          scroll: side ? tray.scrollTop : tray.scrollLeft,
+        };
         swiping = false;
         sliding = false;
       };
       button.onpointermove = (e) => {
         if (!from || !button.hasPointerCapture(e.pointerId)) return;
         const q = state().b[id];
+        const dx = from.x - e.clientX,
+          dy = from.y - e.clientY;
+        const along = from.side ? dy : dx,
+          toward = from.side ? dx : dy;
+        const scrollable = from.side
+          ? tray.scrollHeight > tray.clientHeight
+          : tray.scrollWidth > tray.clientWidth;
         if (
           !sliding &&
-          tray.scrollWidth > tray.clientWidth &&
-          e.clientY >= tray.getBoundingClientRect().top &&
+          scrollable &&
+          overTray(e) &&
           (swiping ||
-            (Math.abs(from.x - e.clientX) > 8 &&
-              Math.abs(from.x - e.clientX) >
-                1.5 * Math.abs(from.y - e.clientY)))
+            (Math.abs(along) > 8 && Math.abs(along) > 1.5 * Math.abs(toward)))
         ) {
           swiping = true;
-          tray.scrollLeft = from.scroll + from.x - e.clientX;
+          if (from.side) tray.scrollTop = from.scroll + along;
+          else tray.scrollLeft = from.scroll + along;
           return;
         }
         if (!sliding) {
-          if (from.y - e.clientY < 8 || drag) return;
+          if (toward < 8 || drag) return;
           swiping = false;
           sliding = true;
           selected = undefined;
@@ -151,9 +173,13 @@ export function mount(state, playing, move) {
         if (!sliding || drag?.id !== e.pointerId) return;
         const { p, dx, dy } = drag;
         drag = null;
+        const bounds = canvas.getBoundingClientRect();
         const cancel =
           e.type === "pointercancel" ||
-          e.clientY >= canvas.getBoundingClientRect().bottom;
+          e.clientX < bounds.left ||
+          e.clientX >= bounds.right ||
+          e.clientY < bounds.top ||
+          e.clientY >= bounds.bottom;
         move(cancel ? "cancel" : "drop", id, p.x + dx, p.y + dy);
         draw();
       };
@@ -178,8 +204,7 @@ export function mount(state, playing, move) {
     const hasEdges = b.some((p) => p.tray && p.g >= 0 && p.edges.includes(0));
     if (!hasEdges && edges) {
       edges = false;
-      tray.scrollLeft = 0;
-      tray.scrollTop = 0;
+      tray.scrollTo(0, 0);
     }
     $("#edges").disabled = !hasEdges;
     $("#edges").setAttribute("aria-pressed", edges);
@@ -209,7 +234,7 @@ export function mount(state, playing, move) {
       [ids[i], ids[j]] = [ids[j], ids[i]];
     }
     for (const id of ids) tray.append(thumbs.get(id));
-    tray.scrollLeft = 0;
+    tray.scrollTo(0, 0);
   };
   const image = new Image();
   const paths = b.map((p) => outline(p.edges));
@@ -443,10 +468,7 @@ export function mount(state, playing, move) {
     if (drag.p) {
       drag.dx = x / scale;
       drag.dy = y / scale;
-      drawer.classList.toggle(
-        "returning",
-        e.clientY >= drawer.getBoundingClientRect().top,
-      );
+      drawer.classList.toggle("returning", overTray(e));
       if (performance.now() - last > 55) {
         last = performance.now();
         move("cursor", drag.p.id, drag.p.x + drag.dx, drag.p.y + drag.dy);
@@ -493,11 +515,7 @@ export function mount(state, playing, move) {
         drawer.classList.remove("returning");
         if (p) {
           const action =
-            e.type !== "pointerup"
-              ? "cancel"
-              : e.clientY >= drawer.getBoundingClientRect().top
-                ? "return"
-                : "drop";
+            e.type !== "pointerup" ? "cancel" : overTray(e) ? "return" : "drop";
           if (action === "return" && edges) $("#edges").click();
           move(action, p.id, p.x + dx, p.y + dy);
         }
@@ -536,7 +554,10 @@ export function mount(state, playing, move) {
         ),
       ) + "px";
   };
-  const observer = new ResizeObserver(draw);
+  const observer = new ResizeObserver(() => {
+    picture.removeAttribute("style");
+    draw();
+  });
   observer.observe(canvas);
   refresh.cursor = (m) => {
     clearTimeout(cursors.get(m.cursor)?.timer);

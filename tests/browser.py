@@ -24,6 +24,55 @@ def points(p,pc):
 def drag(p,pc):
  x,y,X,Y=points(p,pc)
  p.mouse.move(x,y);p.mouse.down();p.mouse.move(X,Y,steps=3);p.mouse.up()
+def check_landscape():
+ p=browser.new_page(viewport=dict(width=844,height=390),has_touch=True,is_mobile=True)
+ p.set_default_timeout(5000)
+ p.goto('http://localhost:3000')
+ p.locator('.card').first.tap()
+ p.get_by_role('button',name='400',exact=True).tap()
+ p.tap('#solo')
+ p.wait_for_selector('#tray button:visible')
+ r=p.locator('.stage canvas').bounding_box()
+ assert min(r['width'],r['height'])>=389
+ cdp=p.context.new_cdp_session(p)
+ def swipe(x,y,X,Y):
+  for kind,points in [('touchStart',[dict(x=x,y=y)]),('touchMove',[dict(x=X,y=Y)]),('touchEnd',[])]:
+   cdp.send('Input.dispatchTouchEvent',dict(type=kind,touchPoints=points))
+ p.tap("#expand")
+ p.wait_for_selector("#drawer.expanded")
+ p.locator('#tray button').first.tap()
+ p.locator('#tray button').nth(1).tap()
+ assert p.inner_text('#sendPieces')=='Send to board (2)'
+ p.tap('#sendPieces')
+ assert p.locator('#tray button:visible').count()==398
+ p.tap('#brush')
+ assert p.locator('#tray button:visible').count()==400
+ tray=p.locator('#tray').bounding_box()
+ x,y=tray['x']+36,tray['y']+160
+ swipe(x,y,x,y-100)
+ assert p.locator('#tray').evaluate('el=>el.scrollTop')>0
+ assert p.locator('#tray button:visible').count()==400
+ p.click('#shuffle')
+ p.wait_for_function('document.querySelector("#tray").scrollTop===0')
+ def piece():
+  return p.get_by_role('button',name='Piece 1',exact=True)
+ piece().scroll_into_view_if_needed()
+ box=piece().bounding_box()
+ cx,cy=r['x']+r['width']/2,r['y']+r['height']/2
+ swipe(box['x']+box['width']/2,box['y']+box['height']/2,cx,cy)
+ assert piece().is_hidden()
+ swipe(cx,cy,x,y)
+ assert piece().is_visible()
+ p.click('#reference')
+ p.set_viewport_size(dict(width=390,height=844))
+ p.wait_for_function('document.querySelector("#tray").clientWidth>350')
+ p.set_viewport_size(dict(width=740,height=310))
+ p.wait_for_function('document.querySelector(".stage").clientHeight>=309')
+ p.click('#picture button')
+ assert p.locator('#tray').bounding_box()['x']>500
+ p.close()
+ print('Landscape touch scrolling, placement, return, multi-select and rotation passed')
+check_landscape()
 def check_creation():
  p=browser.new_page(viewport=dict(width=360,height=700),has_touch=True,is_mobile=True)
  p.set_default_timeout(6500)
@@ -124,6 +173,10 @@ for mode in ['Together','Race','Timed']:
  pcs=a.evaluate('pieces')
  assert pcs==b.evaluate('pieces')
  if mode=='Together':
+  b.set_viewport_size(dict(width=740,height=310))
+  b.wait_for_function('document.querySelector(".stage").clientHeight>=309')
+  assert b.locator('#scores').bounding_box()['width'] <= b.locator('.stage').bounding_box()['x']
+  b.set_viewport_size(dict(width=1280,height=850))
   a.click('#expand')
   for k in (1,2):
    a.get_by_role('button',name='Piece '+str(k),exact=True).click()
