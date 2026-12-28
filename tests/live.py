@@ -25,6 +25,7 @@ def play(browser, mode):
     response = host.goto(SITE, wait_until="domcontentloaded")
     assert response.ok, f"Homepage returned {response.status}"
     host.locator(".card").first.click()
+    assert host.is_visible("#multi"), "Multiplayer is hidden. Check the deployed endpoint.js build."
     host.click("#multi")
     host.select_option("#mode", mode)
     with host.expect_websocket() as connection:
