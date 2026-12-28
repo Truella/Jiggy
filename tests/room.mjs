@@ -62,15 +62,17 @@ try {
   for (let i = 1; i < 8; i++) await join(code);
   const ninth = await join(code);
   assert.match(ninth.state.error, /full/);
+  await until(() => host.state.scores.filter((q) => q.ready).length === 7);
+  send(clients[1], "ready");
+  await until(() => !host.state.scores[1].ready);
   send(host, "start");
   send(clients[1], "remove", { index: 2 });
-  for (const client of clients.slice(1, 8)) send(client, "ready");
+  send(clients[1], "ready");
   await until(() => host.state.scores.filter((q) => q.ready).length === 7);
   assert.equal(host.state.start, 0);
   send(host, "remove", { index: 7 });
   await until(() => clients[7].readyState === 3);
   const guest = await join(code);
-  send(guest, "ready");
   await until(
     () => host.state.scores.length === 8 && host.state.scores[7].ready,
   );

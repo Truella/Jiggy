@@ -3,7 +3,6 @@ function resetBoards(r) {
   r.seed = Date.now();
   for (const [i, p] of r.players.entries()) {
     p.b = i && r.mode === "Together" ? r.players[0].b : board(r.n, r.seed);
-    p.ready = false;
     p.score = 0;
   }
 }
@@ -63,7 +62,10 @@ function budget(limit, period) {
 function play(r, p, m, now, sync) {
   const host = r.players.find((q) => q.ws);
   if (m.type === "rematch" && r.done && p === host) {
+    // A returning guest still needs to confirm if they reopen the lobby.
+    r.previousRound = r.players.map((q) => q.token);
     r.players = r.players.filter((q) => q.ws);
+    for (const guest of r.players) guest.ready = false;
     r.start = r.end = r.done = 0;
     r.locks.clear();
     resetBoards(r);
@@ -111,6 +113,7 @@ function play(r, p, m, now, sync) {
     r.players.length >= 2 &&
     r.players.slice(1).every((q) => q.ready)
   ) {
+    delete r.previousRound;
     r.start = now + 3000;
     r.end = r.mode === "Timed" ? r.start + r.minutes * 60000 : 0;
     sync(r);
@@ -204,6 +207,7 @@ function addPlayer(r, m) {
   const p = found || {
     name: m.name.trim().slice(0, 18) || "Guest " + (r.players.length + 1),
     token: m.token,
+    ready: r.players.length > 0 && !r.previousRound?.includes(m.token),
     score: 0,
     b:
       r.mode === "Together" && r.players.length

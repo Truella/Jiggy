@@ -39,9 +39,9 @@ def play(browser, mode):
     guest.goto(host.url, wait_until="domcontentloaded")
     guest.fill("#nick", "Polly")
     guest.click("#enter")
-    guest.click("#ready")
+    expect(guest.locator("#ready")).to_contain_text("Undo")
+    expect(host.locator("#start")).to_be_enabled()
     if mode == "Together":
-        expect(host.locator("#start")).to_be_enabled()
         previous = guest
         guest = previous.context.new_page()
         guest.goto(host.url, wait_until="domcontentloaded")
@@ -98,7 +98,12 @@ def play(browser, mode):
     for page in (host, guest):
         expect(page.locator("#result")).to_be_visible(timeout=10000)
     assert host.inner_text("#result") == guest.inner_text("#result")
-    print(f"::notice::{mode} completed by two clients with matching results")
+    host.click("#rematch")
+    expect(guest.locator("#ready")).to_have_text("I'm ready")
+    expect(host.locator("#start")).to_be_disabled()
+    guest.click("#ready")
+    expect(host.locator("#start")).to_be_enabled()
+    print(f"::notice::{mode} passed auto-ready, matching results and manual rematch confirmation")
     host.close()
     guest.context.close()
 

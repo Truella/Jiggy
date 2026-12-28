@@ -66,7 +66,6 @@ try {
     const a = await connect(0, undefined, mode),
       code = a.state.code,
       b = await connect(1, code);
-    send(b, { type: "ready" });
     await until(() => a.state.scores[1]?.ready);
     send(a, { type: "start" });
     games.push({ a, b, code, mode });

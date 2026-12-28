@@ -9,7 +9,7 @@ Use Node.js 22 or later. Run `npm ci`, then `npm start` and open http://localhos
 The prototype uses browser Canvas and native JavaScript modules with a Node.js WebSocket server. Local play needs no build step. QR invitations use the MIT-licensed qrcode-generator package locally. The initial library included [48 licensed photographs and artworks](IMAGES.md) alongside 12 original illustrations. The 12 illustrations were generated for Jiggy using OpenAI image generation and bundled as a WebP sheet. Nunito and Lucide notices are in LICENSE-nunito and LICENSE-lucide.
 
 - My puzzles → Saved includes favorites and one solo save per picture and grid size on this device. Restart replaces only that save. Completed lists solved sizes, also marked 100% when choosing pieces. Offline caching requires localhost or HTTPS and a successful initial load.
-- Hosts set the grid and mode and can remove guests in the lobby. Guests must confirm readiness again after a settings change. Share a code, link or QR image. A QR code requires a server address reachable by the other device. Host controls pass to the next connected player when the host leaves.
+- Hosts set the grid and mode and can remove guests in the lobby. New guests are ready automatically and can opt out with Undo. Changing lobby settings keeps each guest’s choice. Returning players must confirm readiness for a rematch. Share a code, link or QR image. A QR code requires a server address reachable by the other device. Host controls pass to the next connected player when the host leaves.
 - Together shows live cursors, moving pieces and contributions. Dragging renews a 15-second lock. Race and Timed use separate boards. Timed offers 1, 3, 5, 10 or 15 minutes. Hosts can return everyone online to the lobby for a rematch.
 - Drag directly or tap an unplaced piece in the scrolling tray and tap its destination. Pinch or use the zoom buttons to magnify the fixed board. Drag a clear area to pan while zoomed. Edges and Shuffle tray only affect your local tray. The edge filter clears when no edges remain in the tray. Use the eye to show a movable picture above the blank board.
 - Expand the tray, select pieces, then choose Send to board. They remain loose until placed. Assemble matching pieces anywhere on the table, including the space outside the grid. The brush returns only unjoined pieces to the tray and skips pieces held by teammates. Drag a joined group to the tray to separate it.
@@ -74,7 +74,7 @@ Run `npm test` for deterministic generation and placement tests. With the server
 
 ## First release targets
 
-A host picks an image, grid and mode, then shares a private invitation link or room code. Guests enter a nickname, preview the settings and mark themselves ready. Once everyone has loaded the puzzle, the host starts a synchronized countdown. Results lead to a rematch or back to the lobby.
+A host picks an image, grid and mode, then shares a private invitation link or room code. Guests can enter a nickname and arrive ready to play. Once everyone has loaded the puzzle, the host starts a synchronized countdown. Results lead to a rematch or back to the lobby.
 
 | Mode | Board | How the game ends |
 | --- | --- | --- |
