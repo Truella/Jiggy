@@ -303,22 +303,44 @@ function setup(img, initialSize) {
   $("#create").onclick = () =>
     connect({ img, n: size, mode: $("#mode").value });
 }
-function join(code = "") {
+function join(code = "", name = "", error = "") {
   if (!endpoint) {
     modal(
       "<h2>Multiplayer unavailable</h2><p>This site has no room server connected yet. Choose a puzzle to play solo.</p>",
     );
     return;
   }
-  modal(
-    '<h2>Join room</h2><input id=code placeholder="Room code" maxlength=6>' +
-      nickname +
-      "<button class=primary id=enter>Join room</button>",
-  );
-  $("#code").value = code;
-  $("#enter").onclick = () => {
-    const code = $("#code").value.trim().toUpperCase();
-    if (code) connect({ code });
+  modal(`
+    <form id="joinForm" novalidate aria-labelledby="joinTitle">
+      <h2 id="joinTitle">Join room</h2>
+      <label for="code">Room code</label>
+      <input id="code" required placeholder="A1B2C3" autocomplete="off"
+        autocapitalize="characters" spellcheck="false" aria-describedby="codeHint codeError">
+      <small id="codeHint">Enter the 6-character code from your host.</small>
+      <span id="codeError" role="alert"></span>
+      <label for="nick">Nickname <span>(optional)</span></label>
+      <input id="nick" placeholder="Play as a guest" maxlength="18" autocomplete="nickname">
+      <button type="submit" class="primary" id="enter">Join room</button>
+    </form>`);
+  $("#close").onclick = () => dialog.close();
+  const field = $("#code");
+  field.value = code;
+  $("#nick").value = name;
+  function feedback(message) {
+    $("#codeError").textContent = message;
+    $("#codeHint").hidden = !!message;
+    field.setAttribute("aria-invalid", !!message);
+    if (message) field.focus();
+  }
+  if (error) feedback(error);
+  field.oninput = () => feedback("");
+  $("#joinForm").onsubmit = (event) => {
+    event.preventDefault();
+    const value = field.value.trim().toUpperCase();
+    if (!value) return feedback("Enter a room code to join.");
+    if (!/^[A-F0-9]{6}$/.test(value))
+      return feedback("Use 6 characters with numbers 0–9 and letters A–F.");
+    connect({ code: value });
   };
 }
 $("#join").onclick = () => join();
@@ -351,6 +373,15 @@ function connect(options, name = $("#nick").value) {
       $("#close").onclick = () => (location.href = "/");
       ws.onclose = null;
       ws.close();
+      if (!state && options.code) {
+        const message =
+          m.error === "Room not found"
+            ? "Room not found. Check the code with your host."
+            : m.error === "Room full or in progress"
+              ? "This room is full or already playing. Try another code."
+              : m.error;
+        return join(options.code, name, message);
+      }
       modal('<p id="roomError"></p><a href="/">Back to library</a>');
       $("#roomError").textContent =
         state && m.error === "Room not found"

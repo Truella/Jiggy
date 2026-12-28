@@ -24,6 +24,43 @@ def points(p,pc):
 def drag(p,pc):
  x,y,X,Y=points(p,pc)
  p.mouse.move(x,y);p.mouse.down();p.mouse.move(X,Y,steps=3);p.mouse.up()
+def check_join():
+ host=page()
+ host.locator('.card').first.click()
+ host.click('#create')
+ host.wait_for_selector('#copy')
+ code=host.url.split('room=')[1]
+ guest=browser.new_page(viewport=dict(width=360,height=740),has_touch=True,is_mobile=True)
+ guest.set_default_timeout(5000)
+ sockets=[]
+ guest.on("websocket", lambda ws: sockets.append(ws))
+ guest.goto('http://localhost:3000')
+ guest.tap('#join')
+ guest.tap('#enter')
+ assert 'Enter a room code' in guest.inner_text('#codeError')
+ assert guest.evaluate('document.activeElement.id')=='code'
+ assert guest.get_attribute('#code','aria-invalid')=='true'
+ assert guest.is_hidden('#codeHint')
+ assert guest.evaluate('document.querySelector("dialog").scrollWidth <= document.querySelector("dialog").clientWidth')
+ for value in ['   ','1b2','12abcd7','xyzxyz']:
+  guest.fill('#code',value)
+  guest.press('#code','Enter')
+  assert guest.inner_text('#codeError')
+ assert not sockets
+ guest.fill('#nick','Sky')
+ guest.fill('#code','ABCDEF' if code!='ABCDEF' else '123456')
+ assert not guest.inner_text('#codeError')
+ guest.tap('#enter')
+ guest.get_by_text('Room not found.',exact=False).wait_for()
+ assert guest.input_value('#nick')=='Sky'
+ guest.fill('#code',' '+code.lower()+' ')
+ guest.press('#nick','Enter')
+ guest.wait_for_selector('#ready')
+ assert 'Sky' in guest.inner_text('#guests')
+ guest.close()
+ host.close()
+ print('Mobile join validation, correction and keyboard submission passed')
+check_join()
 for mode in ['Together','Race','Timed']:
  a=page();b=page();inspect(a);inspect(b)
  a.locator('.card').first.click();a.select_option('#mode',mode);a.click('#create');a.wait_for_selector('#copy')

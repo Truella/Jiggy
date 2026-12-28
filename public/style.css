@@ -1028,3 +1028,64 @@ body.playing {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+#joinForm {
+  text-align: left;
+  padding: 0 5px 5px;
+}
+#joinTitle {
+  margin: 8px 32px 22px;
+  text-align: center;
+}
+#joinForm label {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+}
+#joinForm label[for="nick"] {
+  margin-top: 18px;
+}
+#joinForm label span,
+#codeHint {
+  color: #676078;
+  font-weight: 600;
+}
+#joinForm input {
+  margin-top: 6px;
+  cursor: text;
+  border: 1.5px solid #c5bfd4;
+  background: #faf9fd;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 16px;
+}
+#joinForm input:focus {
+  outline: 3px solid #6546ab25;
+  border-color: #6546ab;
+}
+#joinForm #code {
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  font-size: 20px;
+}
+#joinForm input::placeholder {
+  color: #746e82;
+  font-weight: 600;
+}
+#joinForm input[aria-invalid="true"] {
+  border-color: #b02b44;
+  outline-color: #b02b4420;
+}
+#codeHint,
+#codeError:not(:empty) {
+  display: block;
+  margin-top: 7px;
+  font-size: 14px;
+}
+#codeError {
+  color: #a3213b;
+}
+#joinForm #enter {
+  margin-top: 23px;
+  font-size: 16px;
+  min-height: 48px;
+}
