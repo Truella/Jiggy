@@ -71,9 +71,11 @@ def candidates(source, term, rng):
     elif source == "Commons":
         pages = api("https://commons.wikimedia.org/w/api.php", action="query", format="json",
                     generator="search", gsrsearch=f'intitle:{term} filetype:bitmap filelicense:cc-zero',
-                    gsrnamespace=6, gsrlimit=25, gsroffset=rng.randrange(4)*25,
+                    gsrnamespace=6, gsrlimit=25, gsroffset=0,
                     prop="imageinfo", iiprop="url|extmetadata", iiextmetadatafilter="Artist|LicenseShortName")
-        for page in pages.get("query", {}).get("pages", {}).values():
+        matches = list(pages.get("query", {}).get("pages", {}).values())
+        rng.shuffle(matches)
+        for page in matches:
             info = page["imageinfo"][0]
             meta = info["extmetadata"]
             if meta.get("LicenseShortName", {}).get("value") == "CC0":
@@ -82,7 +84,8 @@ def candidates(source, term, rng):
                 yield name, author, info["url"], "https://commons.wikimedia.org/?curid="+str(page["pageid"])
     else:
         results = api("https://api.openverse.org/v1/images/", q=term, license="cc0",
-                      mature="false", category="photograph", page_size=20, page=rng.randrange(1, 5))
+                      mature="false", category="photograph", page_size=20, page=1)
+        rng.shuffle(results["results"])
         for item in results["results"]:
             if item.get("license") == "cc0" and item.get("mature") is False:
                 yield item["title"], item["creator"], item["url"], "https://openverse.org/image/"+item["id"]
@@ -113,7 +116,10 @@ def choose(tag, rng, seen, used, reserve, local):
     for source in ([] if local else sources):
         try:
             attempts = 0
+            count = 0
+            errors = []
             for title, artist, url, link in candidates(source, term, rng):
+                count += 1
                 if not title or term not in title.lower() or BLOCK.search(title) or link in used:
                     continue
                 if attempts >= 3:
@@ -121,12 +127,14 @@ def choose(tag, rng, seen, used, reserve, local):
                 attempts += 1
                 try:
                     square, code = prepare(get(url), seen)
-                except Exception:
+                except Exception as err:
+                    errors.append(str(getattr(err, "code", type(err).__name__)))
                     continue
                 return dict(name=title.strip()[:52], author=(artist or source)[:80], tags=[tag],
                             source=link, license="CC0"), square, code
+            print(f"::notice::{source} {term}: {count} matches, {attempts} image requests, {errors}")
         except Exception as err:
-            print(source, tag, type(err).__name__)
+            print("::notice::", source, tag, getattr(err, "code", type(err).__name__))
         time.sleep(1)
     for item in reserve:
         file = item["file"]
