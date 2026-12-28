@@ -6,6 +6,13 @@ import { WebSocketServer } from "ws";
 import { board, drop, sizes, scatter, returnPieces } from "./public/engine.js";
 const rooms = new Map();
 const server = createServer(async (req, res) => {
+  if (req.url === "/healthz") {
+    res.writeHead(200, {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+    });
+    return res.end('{"status":"ok"}');
+  }
   let file = req.url.split("?")[0].slice(1) || "index.html";
   const mime = {
     html: "text/html",
@@ -53,6 +60,10 @@ function sync(r, changed) {
   }));
   for (const p of r.players) {
     if (!p.ws) continue;
+    if (p.ws.bufferedAmount > 1024 * 1024) {
+      p.ws.terminate();
+      continue;
+    }
     const locks = [...r.locks.values()]
       .filter((v) => v.player !== p && v.player.b === p.b)
       .map((v) => v.g);
@@ -78,7 +89,45 @@ function sync(r, changed) {
     );
   }
 }
-const sockets = new WebSocketServer({ server, maxPayload: 2048 });
+// Render supplies its public URL. Local development keeps same-host LAN access.
+const origins = new Set(
+  (process.env.JIGGY_ORIGINS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean),
+);
+if (process.env.RENDER_EXTERNAL_URL)
+  origins.add(new URL(process.env.RENDER_EXTERNAL_URL).origin);
+function budget(limit, period) {
+  let tokens = limit,
+    previous = Date.now();
+  return () => {
+    const now = Date.now();
+    tokens = Math.min(limit, tokens + ((now - previous) * limit) / period);
+    previous = now;
+    if (tokens < 1) return false;
+    tokens--;
+    return true;
+  };
+}
+const upgrades = budget(120, 60000);
+const creations = budget(30, 60000);
+const sockets = new WebSocketServer({
+  server,
+  maxPayload: 2048,
+  path: "/",
+  verifyClient({ origin, req }) {
+    if (
+      origins.size
+        ? !origins.has(origin)
+        : origin &&
+          origin !== "http://" + req.headers.host &&
+          origin !== "https://" + req.headers.host
+    )
+      return false;
+    return sockets.clients.size < 256 && upgrades();
+  },
+});
 setInterval(() => {
   for (const ws of sockets.clients) {
     if (ws.waiting) {
@@ -92,10 +141,17 @@ setInterval(() => {
 sockets.on("connection", (ws) => {
   ws.on("pong", () => (ws.waiting = false));
   let r, p;
+  ws.on("error", () => ws.terminate());
+  const joinTimeout = setTimeout(() => ws.terminate(), 15000);
+  const messages = budget(80, 1000);
+  const actions = budget(24, 1000);
   function fail(error) {
     ws.send(JSON.stringify({ error }));
+    ws.close(1008, "Join rejected");
   }
-  ws.on("message", (raw) => {
+  ws.on("message", (raw, binary) => {
+    if (ws.readyState !== 1) return;
+    if (binary || !messages()) return ws.close(1008, "Message limit");
     let m;
     try {
       m = JSON.parse(raw);
@@ -104,6 +160,8 @@ sockets.on("connection", (ws) => {
     }
     if (!m || typeof m !== "object") return;
     const now = Date.now();
+    if (m.type !== "cursor" && !actions())
+      return ws.close(1008, "Action limit");
     if (!p) {
       if (
         typeof m.token !== "string" ||
@@ -112,6 +170,8 @@ sockets.on("connection", (ws) => {
       )
         return fail("Invalid player");
       if (m.code) {
+        if (typeof m.code !== "string" || !/^[A-F0-9]{6}$/.test(m.code))
+          return fail("Invalid room code");
         r = rooms.get(m.code);
         if (!r) return fail("Room not found");
       } else {
@@ -121,7 +181,8 @@ sockets.on("connection", (ws) => {
           !["Together", "Race", "Timed"].includes(m.mode) ||
           !Number.isInteger(m.img) ||
           m.img < 0 ||
-          m.img >= 12 + photos.length
+          m.img >= 12 + photos.length ||
+          !creations()
         )
           return fail("Cannot create room");
         const code = randomBytes(3).toString("hex").toUpperCase();
@@ -153,6 +214,7 @@ sockets.on("connection", (ws) => {
             : board(r.n, r.seed),
       };
       if (!found) r.players.push(p);
+      clearTimeout(joinTimeout);
       p.ws = ws;
       r.empty = 0;
       sync(r);
@@ -219,6 +281,7 @@ sockets.on("connection", (ws) => {
       if (
         r.mode !== "Together" ||
         now - p.last < 40 ||
+        (m.id != null && !Number.isInteger(m.id)) ||
         ![m.x, m.y].every((v) => Number.isFinite(v) && Math.abs(v) < 100)
       )
         return;
@@ -266,6 +329,7 @@ sockets.on("connection", (ws) => {
     sync(r, p);
   });
   ws.on("close", () => {
+    clearTimeout(joinTimeout);
     if (!p || p.ws !== ws) return;
     p.ws = null;
     release(r, p);
@@ -294,4 +358,4 @@ setInterval(() => {
     if (dirty) sync(r);
   }
 }, 500);
-server.listen(process.env.PORT || 3000);
+server.listen(Number(process.env.PORT || 3000), "0.0.0.0");

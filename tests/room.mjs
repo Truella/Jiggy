@@ -3,8 +3,30 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import WebSocket from "ws";
 const clients = [];
+const endpoint = process.env.TEST_WS_URL || "ws://localhost:3000";
+const origin = process.env.TEST_ORIGIN;
+if (origin) {
+  const health = await fetch(
+    new URL("/healthz", endpoint.replace(/^ws/, "http")),
+  );
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { status: "ok" });
+  await new Promise((resolve, reject) => {
+    const blocked = new WebSocket(endpoint, {
+      origin: "https://unrelated.invalid",
+    });
+    blocked.on("open", () => {
+      blocked.close();
+      reject(Error("Unexpected origin accepted"));
+    });
+    blocked.on("error", (error) =>
+      /401/.test(error.message) ? resolve() : reject(error),
+    );
+  });
+  console.log("Health check and origin rejection passed");
+}
 async function join(code) {
-  const ws = new WebSocket("ws://localhost:3000");
+  const ws = new WebSocket(endpoint, { origin });
   clients.push(ws);
   ws.on("message", (data) => (ws.state = JSON.parse(data)));
   ws.on("open", () =>

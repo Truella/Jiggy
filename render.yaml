@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: jiggy-server
+    runtime: node
+    plan: free
+    branch: main
+    autoDeployTrigger: commit
+    buildCommand: npm ci --omit=dev && npm test
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: JIGGY_ORIGINS
+        value: https://jiggy-seven.vercel.app

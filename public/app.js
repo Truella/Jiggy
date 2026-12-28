@@ -334,11 +334,16 @@ function connect(options, name = $("#nick").value) {
     crypto.getRandomValues(new Uint8Array(16)),
     (x) => x.toString(16).padStart(2, "0"),
   ).join(""));
-  modal("<p>Connecting…</p>");
+  modal(
+    '<h2 id="networkStatus" role="status">Connecting…</h2><p>Multiplayer can take a minute to wake up after a break.</p><a href="/">Back to library</a>',
+  );
+  $("#close").onclick = () => (location.href = "/");
   const ws = (socket = new WebSocket(endpoint));
+  const timeout = setTimeout(() => ws.close(), 90000);
   ws.onopen = () => send({ ...options, name, token });
   let initial = true;
   ws.onmessage = (e) => {
+    clearTimeout(timeout);
     const m = JSON.parse(e.data);
     if (m.error) {
       socket = null;
@@ -346,7 +351,11 @@ function connect(options, name = $("#nick").value) {
       $("#close").onclick = () => (location.href = "/");
       ws.onclose = null;
       ws.close();
-      modal("<p>" + m.error + "</p>");
+      modal('<p id="roomError"></p><a href="/">Back to library</a>');
+      $("#roomError").textContent =
+        state && m.error === "Room not found"
+          ? "This room expired or the server restarted. Create a new room to play again."
+          : m.error;
       return;
     }
     if (m.cursor !== undefined) {
@@ -361,6 +370,7 @@ function connect(options, name = $("#nick").value) {
     update(m);
   };
   ws.onclose = (event) => {
+    clearTimeout(timeout);
     if (event.code === 4001) {
       location.href = "/";
       return;
@@ -373,7 +383,7 @@ function connect(options, name = $("#nick").value) {
       return;
     }
     modal("<h2>Disconnected</h2><button id=retry>Reconnect</button>");
-    $("#retry").onclick = () => location.reload();
+    $("#retry").onclick = () => connect(options, name);
   };
 }
 function update(m) {

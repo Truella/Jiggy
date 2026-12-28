@@ -15,13 +15,26 @@ The prototype uses browser Canvas and native JavaScript modules with a Node.js W
 - Expand the tray, select pieces, then choose Send to board. They remain loose until placed. Drag a piece back to the tray to return its group, or use the brush to return all loose groups. Returned groups separate into pieces. The brush skips pieces held by teammates.
 - Correct placements trigger a soft sound and short vibration on supported devices. The speaker button saves your preference. The picker shows your last and best completed times by picture, grid and mode on this device.
 - Active games reconnect automatically in the current tab while the server retains the room. Empty rooms expire after ten minutes.
-- Use on a trusted network. Public hosting, hardening against abuse, uploads and personal bests remain planned. Larger puzzles may need zooming, especially on phones. See the [roadmap](ROADMAP.md).
+- Share room codes only with invited players. Anyone with the code can join an open lobby. Larger puzzles may need zooming, especially on phones. See the [roadmap](ROADMAP.md).
+
+## Deploy multiplayer on Render
+
+[Deploy to Render](https://render.com/deploy?repo=https://github.com/Truella/Jiggy)
+
+1. Sign in to Render, select your workspace, and name the Blueprint `jiggy` if prompted. If using the dashboard directly, choose **New → Blueprint** and connect **Truella/Jiggy** on **main** with the root `render.yaml`.
+2. Check that the plan is **Free** for one web service named `jiggy-server`. Approve only the free service. No database, disk or API key is needed.
+3. Once **Live**, open the assigned HTTPS URL. The service hosts the game and room server together. Check `/healthz` for `{"status":"ok"}` and try an invite from a second device.
+4. To play from the existing Vercel site, use the assigned hostname with `wss://` as described below. Solo saves belong to each site's browser storage.
+
+Render supplies the port and public URL. WebSocket origins include that URL and the exact sites listed in `JIGGY_ORIGINS` (comma-separated). The Blueprint includes `https://jiggy-seven.vercel.app`. If the production domain changes, update the list. Origin checks and rate limits are basic safeguards, not player authentication.
+
+Free instances can sleep when idle. Rooms are in memory and end on restart or redeployment, including automatic deploys of daily catalog changes. Host one instance to keep players together.
 
 ## Deploy on Vercel
 
 Select the repository root as the project root. The checked-in `vercel.json` selects the Other preset, runs `npm run build` and publishes `dist`. This includes the QR module normally supplied by the Node server. Use the project defaults for installation and remove conflicting dashboard overrides. With Python Playwright and Chromium installed, run `npm run build` and `python tests/static.py` to check the default solo deployment.
 
-The static deployment supports solo play and offline caching. Multiplayer relies on a long-running WebSocket process with in-memory rooms. To connect an existing instance running `npm start`, set the public `JIGGY_WS_URL` build variable in Vercel to its secure WebSocket address, then redeploy. This value is visible in the client. Keep secrets out of it. Use a trusted network until the room server is hardened for public access. Local play still uses the same origin for both the site and rooms.
+The static deployment supports solo play and offline caching. Multiplayer relies on a long-running WebSocket process with in-memory rooms. To connect an existing instance running `npm start`, set the public `JIGGY_WS_URL` build variable in Vercel to its secure WebSocket address, then redeploy. This value is visible in the client. Keep secrets out of it. Local play still uses the same origin for both the site and rooms.
 
 ## Verify
 
