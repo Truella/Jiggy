@@ -5,8 +5,15 @@ import { randomBytes } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { board, drop, sizes, scatter, returnPieces } from "./public/engine.js";
 const rooms = new Map();
+// Only emit generated references and fixed event names. Never log room
+// codes, player tokens, nicknames, raw URLs or client payloads.
+function roomLog(req, event) {
+  const ref = /[?&]ref=([a-f0-9]{8})(?:&|$)/.exec(req.url)?.[1] || "none";
+  console.info(JSON.stringify({ service: "rooms", ref, event }));
+}
 const server = createServer(async (req, res) => {
-  if (req.url === "/healthz") {
+  if (req.url.split("?")[0] === "/healthz") {
+    if (req.url.includes("?ref=")) roomLog(req, "health");
     res.writeHead(200, {
       "Content-Type": "application/json",
       "Access-Control-Allow-Origin": "*",
@@ -124,9 +131,15 @@ const sockets = new WebSocketServer({
         : origin &&
           origin !== "http://" + req.headers.host &&
           origin !== "https://" + req.headers.host
-    )
+    ) {
+      roomLog(req, "origin_rejected");
       return false;
-    return sockets.clients.size < 256 && upgrades();
+    }
+    if (sockets.clients.size >= 256 || !upgrades()) {
+      roomLog(req, "connection_limit");
+      return false;
+    }
+    return true;
   },
 });
 setInterval(() => {
@@ -139,7 +152,8 @@ setInterval(() => {
     ws.ping();
   }
 }, 15000);
-sockets.on("connection", (ws) => {
+sockets.on("connection", (ws, req) => {
+  roomLog(req, "connected");
   ws.on("pong", () => (ws.waiting = false));
   let r, p;
   ws.on("error", () => ws.terminate());
@@ -147,6 +161,7 @@ sockets.on("connection", (ws) => {
   const messages = budget(80, 1000);
   const actions = budget(24, 1000);
   function fail(error) {
+    roomLog(req, error);
     ws.send(JSON.stringify({ error }));
     ws.close(1008, "Join rejected");
   }
@@ -164,6 +179,11 @@ sockets.on("connection", (ws) => {
     if (m.type !== "cursor" && !actions())
       return ws.close(1008, "Action limit");
     if (!p) {
+      if (m.type === "check") {
+        roomLog(req, "check_ok");
+        ws.send(JSON.stringify({ status: "ok" }));
+        return ws.close(1000);
+      }
       if (
         typeof m.token !== "string" ||
         !/^[a-f0-9]{32}$/.test(m.token) ||
@@ -216,6 +236,7 @@ sockets.on("connection", (ws) => {
       };
       if (!found) r.players.push(p);
       clearTimeout(joinTimeout);
+      roomLog(req, m.code ? "joined" : "created");
       p.ws = ws;
       r.empty = 0;
       sync(r);
@@ -329,7 +350,8 @@ sockets.on("connection", (ws) => {
     } else return;
     sync(r, p);
   });
-  ws.on("close", () => {
+  ws.on("close", (code) => {
+    roomLog(req, "closed_" + code);
     clearTimeout(joinTimeout);
     if (!p || p.ws !== ws) return;
     p.ws = null;

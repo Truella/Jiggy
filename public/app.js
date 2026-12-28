@@ -227,10 +227,11 @@ dialog.oncancel = (e) => {
   if (socket && !view) location.href = "/";
 };
 $("#help").ariaLabel = "How to play";
-async function warmServer() {
+async function warmServer(ref) {
   if (!navigator.onLine || !endpoint.startsWith("wss:")) return;
   const url = new URL("/healthz", endpoint);
   url.protocol = "https:";
+  if (ref) url.searchParams.set("ref", ref);
   try {
     const response = await fetch(url, {
       credentials: "omit",
@@ -422,6 +423,12 @@ function connect(options, name = $("#nick").value) {
     timer,
     hint,
     attempts = 0;
+  const ref = crypto
+    .getRandomValues(new Uint32Array(1))[0]
+    .toString(16)
+    .padStart(8, "0");
+  const address = new URL(endpoint);
+  address.searchParams.set("ref", ref);
   const deadline = Date.now() + 90000;
   let healthy = false;
   function timeoutMessage() {
@@ -460,7 +467,8 @@ function connect(options, name = $("#nick").value) {
   }
   function status(text) {
     if (reconnecting) return;
-    $("#networkStatus").textContent = text;
+    $("#networkStatus").textContent =
+      attempts > 1 ? text + " · Ref " + ref : text;
     submit.scrollIntoView({ block: "nearest" });
   }
   function stop() {
@@ -485,7 +493,15 @@ function connect(options, name = $("#nick").value) {
       return;
     }
     status(message);
-    $("#networkStatus").classList.add("failed");
+    const notice = $("#networkStatus");
+    notice.classList.add("failed");
+    if (attempts <= 1) notice.append(" · Ref " + ref);
+    const check = document.createElement("a");
+    check.href = "/check.html";
+    check.textContent = "Check connection";
+    check.target = "_blank";
+    check.rel = "noopener noreferrer";
+    notice.append(document.createElement("br"), check);
     submit.textContent = "Try again";
     cancelConnection = () => {
       $("#networkStatus")?.remove();
@@ -500,7 +516,7 @@ function connect(options, name = $("#nick").value) {
     if (remaining <= 0) return failed(timeoutMessage());
     attempts++;
     if (attempts === 3)
-      warmServer().then((ok) => {
+      warmServer(ref).then((ok) => {
         healthy = !!ok;
       });
     lock(true);
@@ -512,7 +528,7 @@ function connect(options, name = $("#nick").value) {
           : "Waiting for the room server… Retrying automatically.",
     );
     try {
-      ws = socket = new WebSocket(endpoint);
+      ws = socket = new WebSocket(address.href);
     } catch {
       return failed("Couldn’t connect to multiplayer. Try again later.");
     }

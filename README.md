@@ -30,6 +30,10 @@ Render supplies the port and public URL. WebSocket origins include that URL and 
 
 Free instances can sleep when idle. Rooms are in memory and end on restart or redeployment, including automatic deploys of daily catalog changes. Host one instance to keep players together.
 
+## Troubleshoot room connections
+
+Open [Connection check](https://jiggy-seven.vercel.app/check.html) on the affected device. It checks HTTPS and exchanges a WebSocket message without creating a room. Each check and each room attempt has its own reference. Search for the relevant reference in Render → jiggy-server → Logs. The room server reports health probes, accepted or rejected connections, room creation, joins and disconnects. A request that never reaches the server cannot produce an application log. Vercel serves the static site and does not handle the room socket.
+
 ## Deploy on Vercel
 
 Select the repository root as the project root. The checked-in `vercel.json` selects the Other preset, runs `npm run build` and publishes `dist`. This includes the QR module normally supplied by the Node server. Use the project defaults for installation and remove conflicting dashboard overrides. With Python Playwright and Chromium installed, run `npm run build` and `python tests/static.py` to check the default solo deployment.

@@ -24,7 +24,7 @@ def play(browser, mode):
             host.tap("#create")
         else:
             host.click("#create")
-    assert connection.value.url == ROOMS
+    assert connection.value.url.startswith(ROOMS + "?ref=")
     host.wait_for_selector("#copy", timeout=95000)
     assert host.url.startswith(SITE + "/?room=")
     guest.goto(host.url, wait_until="domcontentloaded")
@@ -87,4 +87,8 @@ if __name__ == "__main__":
                     for page in ctx.pages:
                         print("::warning::Page state " + page.title()[:60] + " " + page.locator("body").inner_text()[:100].replace("\n"," "))
                 raise
+        check = browser.new_page()
+        check.goto(SITE + "/check.html")
+        expect(check.locator("#health")).to_have_text("Passed", timeout=30000)
+        expect(check.locator("#socket")).to_have_text("Passed", timeout=30000)
         browser.close()

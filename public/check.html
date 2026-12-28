@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Connection check · Jiggy</title>
+  <style>
+    body {
+      margin: 0;
+      background: #f6f4fb;
+      color: #282339;
+      font: 1rem/1.5 system-ui;
+    }
+    main {
+      max-width: 26rem;
+      margin: 7vh auto;
+      padding: 1.5rem;
+    }
+    h1 {
+      font-size: 1.6rem;
+    }
+    section {
+      background: white;
+      border-radius: 1rem;
+      padding: 1rem;
+    }
+    div {
+      display: flex;
+      justify-content: space-between;
+      padding: 0.75rem 0;
+      gap: 1rem;
+    }
+    div + div {
+      border-top: 1px solid #eee;
+    }
+    a,
+    strong {
+      color: #6542a4;
+    }
+    code {
+      font-size: 1rem;
+    }
+    nav {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 2rem;
+    }
+  </style>
+  <main>
+    <a href="/">Jiggy</a>
+    <h1>Multiplayer connection</h1>
+    <section aria-live="polite">
+      <div>Room server (HTTPS)<strong id="health">Waiting</strong></div>
+      <div>Live play (WebSocket)<strong id="socket">Waiting</strong></div>
+      <div>Reference<code id="ref">…</code></div>
+    </section>
+    <p id="note" role="status">Loading server settings…</p>
+    <nav>
+      <a href="/check.html">Run again</a><a href="/">Back to puzzles</a>
+    </nav>
+  </main>
+  <script type="module">
+    const note = document.querySelector("#note");
+    async function check() {
+      const { default: endpoint } = await import("./endpoint.js");
+      if (!endpoint) {
+        note.textContent =
+          "This build has multiplayer disabled. Open the production site to play online.";
+        return;
+      }
+      const ref = crypto
+        .getRandomValues(new Uint32Array(1))[0]
+        .toString(16)
+        .padStart(8, "0");
+      document.querySelector("#ref").textContent = ref;
+      const url = new URL(endpoint);
+      url.searchParams.set("ref", ref);
+      const health = new URL("/healthz?ref=" + ref, url);
+      health.protocol = url.protocol === "wss:" ? "https:" : "http:";
+      const http = document.querySelector("#health"),
+        live = document.querySelector("#socket");
+      note.textContent =
+        "Checking " +
+        url.hostname +
+        ". A sleeping server can take about a minute to start.";
+      http.textContent = "Checking…";
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 75000);
+      try {
+        const res = await fetch(health, {
+          signal: controller.signal,
+          cache: "no-store",
+          credentials: "omit",
+        });
+        http.textContent =
+          res.ok && (await res.json()).status === "ok" ? "Passed" : "Failed";
+      } catch {
+        http.textContent = "Failed";
+      }
+      clearTimeout(timer);
+      live.textContent = "Checking…";
+      note.textContent = "Testing a live connection without creating a room…";
+      live.textContent = await new Promise((resolve) => {
+        let ws;
+        const timeout = setTimeout(() => finish("Timed out"), 18000);
+        function finish(result) {
+          clearTimeout(timeout);
+          resolve(result);
+          ws?.close();
+        }
+        try {
+          ws = new WebSocket(url.href);
+          ws.onopen = () => ws.send(JSON.stringify({ type: "check" }));
+          ws.onmessage = (e) => {
+            try {
+              finish(JSON.parse(e.data).status === "ok" ? "Passed" : "Failed");
+            } catch {
+              finish("Failed");
+            }
+          };
+          ws.onclose = ws.onerror = () => finish("Failed");
+        } catch {
+          finish("Failed");
+        }
+      });
+      note.textContent =
+        live.textContent === "Passed"
+          ? "Live play is reachable now. Try creating a room in Jiggy."
+          : http.textContent === "Passed"
+            ? "The server responded, but the live connection failed. Try the check again on a different network."
+            : "This browser couldn’t reach the room server. Try switching between Wi-Fi and mobile data, then run the check again.";
+    }
+    check().catch(
+      () =>
+        (note.textContent =
+          "Couldn’t load the connection check. Reload this page when online."),
+    );
+  </script>
+</html>
