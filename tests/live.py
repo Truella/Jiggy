@@ -1,10 +1,18 @@
 """Manually triggered smoke test against the public Jiggy deployment."""
+import os
+import re
 import traceback
 
 from playwright.sync_api import sync_playwright, expect
 
 SITE = "https://jiggy-seven.vercel.app"
 ROOMS = "wss://jiggy-server.onrender.com/"
+cloudflare = os.environ.get("CLOUDFLARE_SITE", "").rstrip("/")
+if cloudflare:
+    if not re.fullmatch(r"https://jiggy\.[a-z0-9-]+\.workers\.dev", cloudflare):
+        raise ValueError("Expected https://jiggy.<subdomain>.workers.dev")
+    SITE = cloudflare
+    ROOMS = SITE.replace("https:", "wss:") + "/ws"
 
 
 def play(browser, mode):

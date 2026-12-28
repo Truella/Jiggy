@@ -186,7 +186,7 @@ export function mount(state, playing, move) {
           "px)";
         drag.dx = (e.clientX - rect.left - left) / scale - 0.5 - q.x;
         drag.dy = (e.clientY - rect.top - top) / scale - 0.5 - q.y;
-        if (performance.now() - last > 55) {
+        if (performance.now() - last >= 100) {
           last = performance.now();
           move("cursor", id, q.x + drag.dx, q.y + drag.dy);
         }
@@ -519,7 +519,7 @@ export function mount(state, playing, move) {
         return;
       }
     }
-    if (!drag && playing() && performance.now() - last > 55) {
+    if (!drag && playing() && performance.now() - last >= 100) {
       last = performance.now();
       move(
         "cursor",
@@ -536,7 +536,7 @@ export function mount(state, playing, move) {
       drag.dx = x / scale;
       drag.dy = y / scale;
       drawer.classList.toggle("returning", overTray(e));
-      if (performance.now() - last > 55) {
+      if (performance.now() - last >= 100) {
         last = performance.now();
         move("cursor", drag.p.id, drag.p.x + drag.dx, drag.p.y + drag.dy);
       }

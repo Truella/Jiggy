@@ -21,3 +21,9 @@ await writeFile(
   "dist/endpoint.js",
   "export default " + JSON.stringify(endpoint) + ";\n",
 );
+if (process.argv.includes("--cloudflare")) {
+  await writeFile(
+    "dist/endpoint.js",
+    'export default location.origin.replace(/^http/, "ws") + "/ws";\n',
+  );
+}

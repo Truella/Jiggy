@@ -17,6 +17,32 @@ The prototype uses browser Canvas and native JavaScript modules with a Node.js W
 - Active games reconnect automatically in the current tab while the server retains the room. Empty rooms expire after ten minutes.
 - Share room codes only with invited players. Anyone with the code can join an open lobby. Larger puzzles may need zooming, especially on phones. See the [roadmap](ROADMAP.md).
 
+## Deploy on Cloudflare Workers Free
+
+One Worker serves the PWA and routes WebSocket upgrades at `/ws` to one SQLite-backed Durable Object per room. Use **Workers** for this deployment. The repository includes the binding and SQLite migration in `wrangler.jsonc`. No separate database, Redis or paid plan is needed.
+
+1. Open [Cloudflare Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) and choose **Create application → Import a repository**. Connect GitHub and select **Truella/Jiggy**. Use the repository root and production branch **main**.
+2. Name the Worker **jiggy**. Set the build command to `npm run cf:build` and the deploy command to `npx wrangler deploy`. Use Node 24 (`NODE_VERSION=24` in build settings if necessary). Register a free workers.dev subdomain if prompted.
+3. Deploy and open `https://jiggy.<subdomain>.workers.dev/check.html`. Both checks should pass. Verify a real invitation from a second device on mobile data. Run the [Live multiplayer workflow](https://github.com/Truella/Jiggy/actions/workflows/live.yml) with that base URL to exercise all three modes. Leaving it empty checks the original Vercel and Render deployment.
+4. Use the Worker URL for new games after validation. The two hosts have independent rooms. Browser saves, favorites and installed PWAs stay with their original origin. Keep the old URL available for existing saves. To keep using the Vercel frontend with Cloudflare rooms, set Vercel's public `JIGGY_WS_URL` to `wss://jiggy.<subdomain>.workers.dev/ws` and redeploy after active Render games finish. The existing production Vercel origin is allowed. Revert that variable to roll back.
+
+Workers Builds can publish the daily puzzle commits from main. Deployments may briefly interrupt live sockets. Reconnecting clients use their original tab's player token and reload the saved board. Inactive rooms expire after ten minutes empty. Locks are transient and release on disconnect. The server captures gameplay changes in SQLite and uses hibernating WebSockets and alarms for timed games, lock expiry and cleanup. No board writes occur on cursor movement.
+
+### Local Cloudflare checks
+
+Run `npm ci` and `npm run cf:dev`. In another shell use the printed local address, for example:
+
+```sh
+TEST_ORIGIN=http://127.0.0.1:8787 TEST_WS_URL=ws://127.0.0.1:8787/ws node tests/room.mjs
+npm run cf:test
+```
+
+The second command runs two isolated local runtimes in succession to test SQLite recovery. Use `npm run cf:deploy -- --dry-run` for packaging and `npm run cf:deploy` only with the intended Cloudflare account authenticated. Build commands share `dist`, so run the appropriate build before publishing.
+
+### Free usage
+
+[Cloudflare's Durable Objects limits](https://developers.cloudflare.com/durable-objects/platform/pricing/) include 100,000 requests, 13,000 GB-s, 5 million rows read and 100,000 rows written daily. At 10 incoming cursor messages per second and a 20-to-1 billing ratio, one player dragging continuously uses about 1,800 requests an hour. This excludes connections, alarms, game actions and other usage. Check Workers and Durable Objects usage separately. Exhaustion can interrupt games until the daily reset at 00:00 UTC. Keep the account on Free.
+
 ## Deploy multiplayer on Render
 
 [Deploy to Render](https://render.com/deploy?repo=https://github.com/Truella/Jiggy)

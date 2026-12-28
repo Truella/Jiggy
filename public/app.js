@@ -429,6 +429,8 @@ function connect(options, name = $("#nick").value) {
     .padStart(8, "0");
   const address = new URL(endpoint);
   address.searchParams.set("ref", ref);
+  if (options.code && address.pathname === "/ws")
+    address.searchParams.set("room", options.code);
   const deadline = Date.now() + 90000;
   let healthy = false;
   function timeoutMessage() {

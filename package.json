@@ -5,12 +5,19 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test",
-    "build": "node build.js"
+    "build": "node build.js",
+    "cf:build": "node build.js --cloudflare",
+    "cf:dev": "npm run cf:build && wrangler dev",
+    "cf:deploy": "npm run cf:build && wrangler deploy",
+    "cf:test": "npm run cf:build && node tests/cloudflare.mjs"
   },
   "dependencies": {
     "@fontsource-variable/nunito": "^6.0.1",
     "lucide-static": "^1.96.0",
     "qrcode-generator": "^2.0.4",
     "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
   }
 }

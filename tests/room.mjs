@@ -26,7 +26,9 @@ if (origin) {
   console.log("Health check and origin rejection passed");
 }
 async function join(code) {
-  const ws = new WebSocket(endpoint, { origin });
+  const url = new URL(endpoint);
+  if (code && url.pathname === "/ws") url.searchParams.set("room", code);
+  const ws = new WebSocket(url, { origin });
   clients.push(ws);
   ws.on("message", (data) => (ws.state = JSON.parse(data)));
   ws.on("open", () =>
