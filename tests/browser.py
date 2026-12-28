@@ -24,6 +24,36 @@ def points(p,pc):
 def drag(p,pc):
  x,y,X,Y=points(p,pc)
  p.mouse.move(x,y);p.mouse.down();p.mouse.move(X,Y,steps=3);p.mouse.up()
+def check_table():
+ p=page()
+ p.locator('.card').first.click()
+ p.click('#solo')
+ p.wait_for_selector('#tray button:visible')
+ p.click('#feedback')
+ assert 'volume-x' in p.inner_html('#feedback')
+ p.click('#feedback')
+ r=p.locator('.stage canvas').bounding_box()
+ s=min(r['width'],r['height'])/3.2
+ for i in [0,3,8]:
+  x,y,X,Y=points(p,dict(id=i,c=0,r=i//3,tray=True))
+  if i==8: X+=s;Y-=s
+  else: X-=s
+  p.mouse.move(x,y);p.mouse.down();p.mouse.move(x,y-16)
+  assert p.locator('.lifting').evaluate('e=>getComputedStyle(e).opacity')=='0'
+  p.mouse.move(X,Y,steps=4)
+  box=p.locator('.liftedPiece').bounding_box()
+  assert abs(box['x']+box['width']/2-X)<2 and abs(box['y']+box['height']/2-Y)<2
+  p.mouse.up()
+  assert not p.locator('.liftedPiece').count()
+ assert p.locator('#tray button:visible').count()==6
+ p.click('#brush')
+ assert p.locator('#tray button:visible').count()==7
+ assert p.inner_text('#progress')=='0 / 9'
+ drag(p,dict(x=-1,y=0,c=0,r=0,tray=False))
+ assert p.inner_text('#progress')=='2 / 9'
+ p.close()
+ print('Tray lift, off-grid assembly, sweep and group placement passed')
+check_table()
 def check_landscape():
  p=browser.new_page(viewport=dict(width=844,height=390),has_touch=True,is_mobile=True)
  p.set_default_timeout(5000)

@@ -49,3 +49,19 @@ for (const n of sizes)
     returnPieces(b, b[1].g);
     assert.ok(b.slice(1).every((p) => p.tray && p.g === p.id));
   });
+
+test("Off-grid bridges survive sweeping and score only on placement", () => {
+  for (const n of sizes) {
+    const b = board(n, 123);
+    drop(b, 0, -1, -1);
+    drop(b, 2, 1, -1);
+    assert.equal(drop(b, 1, 0.02, -1.02), 0);
+    drop(b, n, n, 0);
+    assert.equal(b[n].tray, false);
+    returnPieces(b);
+    assert.equal(b[n].tray, true);
+    for (const p of b.slice(0, 3))
+      assert.deepEqual([p.tray, p.g, p.x, p.y], [false, b[0].g, p.c - 1, -1]);
+    assert.equal(drop(b, 1, 1, 0), 3);
+  }
+});

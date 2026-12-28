@@ -57,25 +57,47 @@ export function drop(b, id, x, y, locked = () => false) {
       g = near.g;
     }
   }
+  // The table extends a board width past each edge. Keep the same logical
+  // coordinates for different screen shapes and for saved games.
   if (
     group.some(
       (q) =>
-        q.c + dx < -0.25 ||
-        q.r + dy < -0.25 ||
-        q.c + dx > n - 0.75 ||
-        q.r + dy > n - 0.75,
+        q.c + dx < -n ||
+        q.r + dy < -n ||
+        q.c + dx > 2 * n - 1 ||
+        q.r + dy > 2 * n - 1,
     )
   )
     return 0;
+  if (g >= 0 && g !== p.g) {
+    // A bridging piece can join more than one existing section.
+    const joined = new Set([p.g, g]);
+    for (const q of b) {
+      if (q.tray || q.g < 0 || joined.has(q.g) || locked(q.g)) continue;
+      if (
+        Math.hypot(q.x - q.c - dx, q.y - q.r - dy) < 0.23 &&
+        group.some((t) => Math.abs(t.c - q.c) + Math.abs(t.r - q.r) === 1)
+      )
+        joined.add(q.g);
+    }
+    for (const q of b)
+      if (!q.tray && q.g !== p.g && joined.has(q.g)) group.push(q);
+  }
   for (const q of group)
     Object.assign(q, { x: q.c + dx, y: q.r + dy, tray: false, g });
   return g < 0 ? group.length : 0;
 }
 
-// Returning a loose group separates it into individually selectable tray pieces.
+// Only a deliberate drag to the tray can separate a joined section.
 export function returnPieces(b, group = null, locked = () => false) {
+  const counts = new Map();
+  if (group === null) {
+    for (const p of b)
+      if (!p.tray && p.g >= 0) counts.set(p.g, (counts.get(p.g) || 0) + 1);
+  }
   for (const p of b) {
-    if (p.g < 0 || (group !== null && p.g !== group) || locked(p.g)) continue;
+    if (p.tray || p.g < 0 || locked(p.g)) continue;
+    if (group === null ? counts.get(p.g) !== 1 : p.g !== group) continue;
     p.tray = true;
     p.g = p.id;
   }

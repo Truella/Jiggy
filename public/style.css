@@ -1217,11 +1217,11 @@ body.playing {
 @media (orientation: landscape) and (max-height: 540px),
   (orientation: landscape) and (pointer: coarse) and (max-height: 600px) {
   #game {
-    --rail: clamp(116px, calc((100vw - 100dvh) / 2), 210px);
+    --rail: clamp(116px, calc((100vw - 100dvh) / 2 - 38px), 210px);
     display: grid;
     grid-template-columns: var(--rail) minmax(0, 1fr) clamp(
         84px,
-        calc((100vw - 100dvh) / 2),
+        calc((100vw - 100dvh) / 2 - 38px),
         260px
       );
     grid-template-rows: minmax(0, 1fr) auto;
@@ -1421,4 +1421,20 @@ body.playing {
   #scores .player span {
     margin-left: auto;
   }
+}
+
+#tray .lifting {
+  transition: none;
+  opacity: 0;
+}
+canvas.liftedPiece {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 10;
+  pointer-events: none;
+  background: transparent;
+  height: auto;
+  border-radius: 0;
+  filter: drop-shadow(0 3px 4px #26174266);
 }

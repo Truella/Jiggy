@@ -82,10 +82,18 @@ export function mount(state, playing, move) {
     if (edges) $("#edges").click();
     if (expanded()) $("#expand").click();
     move("sweep");
-    fit();
     tray.scrollTo(0, 0);
   };
 
+  // Lift a copy above the tray and board. Keep the original slot in the
+  // scroll layout so neighboring pieces do not move under the pointer.
+  const floating = document.createElement("canvas");
+  floating.className = "liftedPiece";
+  floating.setAttribute("aria-hidden", "true");
+  function putAway() {
+    floating.remove();
+    tray.querySelector(".lifting")?.classList.remove("lifting");
+  }
   function populate() {
     for (const id of ids) {
       const p = b[id],
@@ -117,7 +125,7 @@ export function mount(state, playing, move) {
           swiping = sliding = false;
           return;
         }
-        if (!playing() || drag || button.disabled) return;
+        if (!playing() || drag || button.disabled || pointers.size) return;
         button.setPointerCapture(e.pointerId);
         const side = sideTray();
         from = {
@@ -156,10 +164,26 @@ export function mount(state, playing, move) {
           swiping = false;
           sliding = true;
           selected = undefined;
-          drag = { p: q, id: e.pointerId, g: q.g, dx: 0, dy: 0 };
+          drag = { p: q, id: e.pointerId, g: q.g, dx: 0, dy: 0, lifted: true };
+          button.classList.remove("chosen");
+          button.classList.add("lifting");
+          floating.width = floating.height = preview.width;
+          floating.getContext("2d").drawImage(preview, 0, 0);
+          document.body.append(floating);
           move("grab", id);
         }
         const rect = canvas.getBoundingClientRect();
+        const size = Math.min(
+          Math.max(52, (scale * 100) / 64),
+          Math.max(110, rect.height / 2),
+        );
+        floating.style.width = size + "px";
+        floating.style.transform =
+          "translate(" +
+          (e.clientX - size / 2) +
+          "px," +
+          (e.clientY - size / 2) +
+          "px)";
         drag.dx = (e.clientX - rect.left - left) / scale - 0.5 - q.x;
         drag.dy = (e.clientY - rect.top - top) / scale - 0.5 - q.y;
         if (performance.now() - last > 55) {
@@ -168,21 +192,29 @@ export function mount(state, playing, move) {
         }
         draw();
       };
-      button.onpointerup = button.onpointercancel = (e) => {
-        from = null;
-        if (!sliding || drag?.id !== e.pointerId) return;
-        const { p, dx, dy } = drag;
-        drag = null;
-        const bounds = canvas.getBoundingClientRect();
-        const cancel =
-          e.type === "pointercancel" ||
-          e.clientX < bounds.left ||
-          e.clientX >= bounds.right ||
-          e.clientY < bounds.top ||
-          e.clientY >= bounds.bottom;
-        move(cancel ? "cancel" : "drop", id, p.x + dx, p.y + dy);
-        draw();
-      };
+      button.onpointerup =
+        button.onpointercancel =
+        button.onlostpointercapture =
+          (e) => {
+            from = null;
+            if (!sliding || drag?.id !== e.pointerId) return;
+            putAway();
+            const { p } = drag;
+            drag = null;
+            const bounds = canvas.getBoundingClientRect();
+            const cancel =
+              e.type !== "pointerup" ||
+              e.clientX < bounds.left ||
+              e.clientX >= bounds.right ||
+              e.clientY < bounds.top ||
+              e.clientY >= bounds.bottom;
+            if (cancel) move("cancel", id);
+            else {
+              const target = tablePoint(e);
+              move("drop", p.id, target.x - 0.5, target.y - 0.5);
+            }
+            draw();
+          };
       button.addEventListener(
         "click",
         (e) => {
@@ -272,6 +304,9 @@ export function mount(state, playing, move) {
     top,
     drag,
     order = [];
+  // Keep the board centered. Fit distant groups when a save or teammate
+  // comes from a differently shaped screen, including after rotation.
+  let tableScale = Infinity;
   function draw() {
     const { b, locks } = state();
     const w = canvas.clientWidth,
@@ -279,7 +314,24 @@ export function mount(state, playing, move) {
       d = devicePixelRatio;
     canvas.width = w * d;
     canvas.height = h * d;
-    const side = (Math.min(w, h) * n) / (n + 0.2);
+    const base = Math.min(w, h) / (n + 0.2);
+    if (!drag) {
+      let extentX = n / 2,
+        extentY = n / 2,
+        outside = false;
+      for (const p of b) {
+        if (p.tray || p.g < 0) continue;
+        const x = Math.abs(p.x + 0.5 - n / 2),
+          y = Math.abs(p.y + 0.5 - n / 2);
+        outside ||= Math.max(x, y) > n / 2;
+        extentX = Math.max(extentX, x + 0.5);
+        extentY = Math.max(extentY, y + 0.5);
+      }
+      if (!outside) tableScale = Infinity;
+      else
+        tableScale = Math.min(tableScale, w / (2 * extentX), h / (2 * extentY));
+    }
+    const side = Math.min(base, tableScale) * n;
     // Clip the magnified view to the same square at every scale.
     const limit = (side * (zoom - 1)) / 2;
     ox = Math.max(-limit, Math.min(limit, ox));
@@ -310,6 +362,7 @@ export function mount(state, playing, move) {
         remote = cursors.get(owner);
       const held = remote && b[remote.id]?.g === p.g ? b[remote.id] : null;
       const active = p.g === drag?.g && !locks.includes(p.g);
+      if (active && drag.lifted) continue;
       if (p.tray && !active && !held) continue;
       ctx.save();
       ctx.translate(
@@ -380,7 +433,21 @@ export function mount(state, playing, move) {
       d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
     };
   }
+  function tablePoint(e) {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left,
+      y = e.clientY - rect.top;
+    // A drop beyond the magnified square belongs on the surrounding table.
+    if (
+      zoom > 1 &&
+      Math.max(Math.abs(x - rect.width / 2), Math.abs(y - rect.height / 2)) >
+        (n * scale) / zoom / 2
+    )
+      fit();
+    return { x: (x - left) / scale, y: (y - top) / scale };
+  }
   function inside(e) {
+    if (zoom === 1) return true;
     const mid = center(),
       half = (n * scale) / zoom / 2;
     return (
@@ -517,7 +584,10 @@ export function mount(state, playing, move) {
           const action =
             e.type !== "pointerup" ? "cancel" : overTray(e) ? "return" : "drop";
           if (action === "return" && edges) $("#edges").click();
-          move(action, p.id, p.x + dx, p.y + dy);
+          if (action === "drop" && zoom > 1 && !inside(e)) {
+            const target = tablePoint(e);
+            move(action, p.id, target.x - 0.5, target.y - 0.5);
+          } else move(action, p.id, p.x + dx, p.y + dy);
         }
         draw();
       };
@@ -555,6 +625,7 @@ export function mount(state, playing, move) {
       ) + "px";
   };
   const observer = new ResizeObserver(() => {
+    tableScale = Infinity;
     picture.removeAttribute("style");
     draw();
   });
@@ -569,6 +640,7 @@ export function mount(state, playing, move) {
     draw();
   };
   refresh.destroy = () => {
+    putAway();
     picture.querySelector(".art")?.remove();
     picture.hidden = true;
     picture.removeAttribute("style");

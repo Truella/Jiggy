@@ -29,7 +29,26 @@ def play(browser, mode):
     for page in (host, guest):
         page.wait_for_selector("#tray button:visible")
         page.wait_for_selector("#countdown", state="hidden")
-    for i in range(9):
+    remaining = list(range(9))
+    if mode == "Together":
+        box = host.locator(".stage canvas").bounding_box()
+        cell = min(box["width"], box["height"]) / 3.2
+        x = box["x"] + box["width"]/2 - 2*cell
+        y = box["y"] + box["height"]/2 - cell
+        for count, (piece, row) in enumerate([(1, 0), (4, 1), (9, 2)], 1):
+            host.get_by_role("button", name=f"Piece {piece}", exact=True).click()
+            host.mouse.click(x, y + row*cell)
+            expect(guest.locator("#tray button:visible")).to_have_count(9-count)
+        guest.click("#brush")
+        expect(host.locator("#tray button:visible")).to_have_count(7)
+        host.mouse.move(x, y)
+        host.mouse.down()
+        host.mouse.move(x+cell, y, steps=5)
+        host.mouse.up()
+        expect(guest.locator("#progress")).to_have_text("2 / 9")
+        remaining.remove(0)
+        remaining.remove(3)
+    for count, i in enumerate(remaining, 10-len(remaining)):
         player = guest if mode == "Together" and i % 2 else host
         player.get_by_role("button", name=f"Piece {i+1}", exact=True).click()
         board = player.locator(".stage canvas")
@@ -37,9 +56,9 @@ def play(browser, mode):
         cell = min(box["width"], box["height"]) / 3.2
         board.click(position=dict(x=box["width"]/2 + (i%3-1)*cell,
                                   y=box["height"]/2 + (i//3-1)*cell))
-        expect(host.locator("#progress")).to_have_text(f"{i+1} / 9", timeout=10000)
-        if i < 8:
-            shared = i+1 if mode == "Together" else 0
+        expect(host.locator("#progress")).to_have_text(f"{count} / 9", timeout=10000)
+        if count < 9:
+            shared = count if mode == "Together" else 0
             expect(guest.locator("#progress")).to_have_text(f"{shared} / 9", timeout=10000)
     for page in (host, guest):
         expect(page.locator("#result")).to_be_visible(timeout=10000)

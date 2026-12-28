@@ -1,4 +1,4 @@
-const name = "jiggy-v11";
+const name = "jiggy-v12";
 self.oninstall = (e) =>
   e.waitUntil(
     caches
@@ -13,7 +13,7 @@ self.oninstall = (e) =>
             { length: 48 },
             (_, i) => "/thumb" + (12 + i) + ".webp",
           ),
-          ..."book-open calendar-days chevron-up arrow-left eye edge shuffle volume-2 brush-cleaning play zoom-in zoom-out layout-grid"
+          ..."book-open calendar-days chevron-up arrow-left eye edge shuffle volume-2 volume-x brush-cleaning play zoom-in zoom-out layout-grid"
             .split(" ")
             .map((i) => "/" + i + ".svg"),
           "/style.css",

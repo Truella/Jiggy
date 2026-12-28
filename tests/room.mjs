@@ -84,6 +84,29 @@ try {
       .slice(0, 7)
       .every((c) => c.state.scores[0].score === 1 && c.state.b[0].g === -1),
   );
+  for (const [id, x, y] of [
+    [1, 1, -1],
+    [2, 2, -1],
+    [3, 3, 0],
+  ]) {
+    send(host, "grab", { id });
+    send(host, "drop", { id, x, y });
+    await until(() => !host.state.b[id].tray);
+  }
+  send(clients[1], "sweep");
+  await until(() =>
+    clients
+      .slice(0, 7)
+      .every(
+        ({ state: { b } }) =>
+          b[3].tray &&
+          !b[1].tray &&
+          !b[2].tray &&
+          b[1].g === b[2].g &&
+          b[1].y === -1 &&
+          b[2].y === -1,
+      ),
+  );
   console.log(
     "Room capacity, permissions, readiness, lock recovery and shared scoring passed",
   );

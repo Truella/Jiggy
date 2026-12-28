@@ -184,7 +184,7 @@ if (!endpoint) $("#join").hidden = true;
 for (const [id, label, symbol] of [
   ["shuffle", "Shuffle tray", "shuffle"],
   ["edges", "Edge pieces only", "edge"],
-  ["brush", "Return loose pieces to tray", "brush-cleaning"],
+  ["brush", "Sweep single pieces into the tray", "brush-cleaning"],
   ["reference", "View picture", "eye"],
   ["minus", "Zoom out", "zoom-out"],
   ["plus", "Zoom in", "zoom-in"],
@@ -195,7 +195,7 @@ for (const [id, label, symbol] of [
   button.id = id;
   const caption = {
     shuffle: "Shuffle",
-    brush: "Return",
+    brush: "Sweep",
     reference: "Preview",
     minus: "Zoom out",
     plus: "Zoom in",
@@ -220,7 +220,7 @@ function closeDialog() {
 $("#close").onclick = closeDialog;
 $("#help").onclick = () =>
   modal(
-    "<h2>How to play</h2><p>Pick a picture and a grid size. Drag pieces onto the blank board. Pinch to zoom, then drag an empty area with one finger to pan. Use the eye for a movable reference. Expand the tray to select several pieces and send them to the board. Drag a loose piece back to the tray or use the brush to return all loose pieces.</p><p>Choose Together for a shared puzzle, Race to finish first, or Timed for a timed contest. Share your room code with friends.</p>",
+    "<h2>How to play</h2><p>Pick a picture and a grid size. Drag pieces onto the blank board. Pinch to zoom, then drag an empty area with one finger to pan. Use the eye for a movable reference. Expand the tray to select several pieces and send them to the board. Join pieces on the grid or in the space around it. The brush sweeps single pieces into the tray. Drag a group to the tray to separate it. The speaker toggles sound and vibration when a piece locks.</p><p>Choose Together for a shared puzzle, Race to finish first, or Timed for a timed contest. Share your room code with friends.</p>",
   );
 dialog.oncancel = (e) => {
   cancelConnection?.();
@@ -739,9 +739,17 @@ document.addEventListener("click", () => {
   if (view) unlockSound();
 });
 $("#game").addEventListener("pointerdown", unlockSound);
-$("#feedback").setAttribute("aria-pressed", feedback);
-$("#feedback").onclick = (e) => {
+function showFeedback() {
+  const button = $("#feedback");
+  button.setAttribute("aria-pressed", feedback);
+  button.innerHTML = icon(feedback ? "volume-2" : "volume-x");
+  button.title = feedback
+    ? "Placement sound and vibration on"
+    : "Placement sound and vibration off";
+}
+showFeedback();
+$("#feedback").onclick = () => {
   feedback = !feedback;
   localStorage.feedback = feedback ? "on" : "off";
-  e.currentTarget.setAttribute("aria-pressed", feedback);
+  showFeedback();
 };
