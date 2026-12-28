@@ -82,16 +82,16 @@ def candidates(source, term, rng):
                     prop="imageinfo", iiprop="url|extmetadata", iiextmetadatafilter="Artist|LicenseShortName|Restrictions|Credit|Attribution")
         matches = list(pages.get("query", {}).get("pages", {}).values())
         if not matches:
-            print("Commons empty result", pages.get("error", {}).get("code", "no matches"))
+            print("::notice::Commons empty result", pages.get("error", {}).get("code", "no matches"))
         rng.shuffle(matches)
         for page in matches:
             info = page["imageinfo"][0]
             meta = info["extmetadata"]
             lic = meta.get("LicenseShortName", {}).get("value")
-            if lic in ("CC0", "CC0 1.0", "CC BY-SA 4.0") and "Restrictions" not in meta:
+            if lic in ("CC0", "CC0 1.0", "CC BY-SA 4.0") and not meta.get("Restrictions", {}).get("value"):
                 name = page["title"][5:].rsplit(".", 1)[0]
                 author = re.sub("<[^>]+>", "", meta.get("Artist", {}).get("value", ""))
-                if lic == "CC BY-SA 4.0" and (not author.strip() or len(author)>80 or meta.get("Attribution")):
+                if lic == "CC BY-SA 4.0" and (not author.strip() or len(author)>80 or meta.get("Attribution", {}).get("value")):
                     continue
                 license_id = "CC-BY-SA-4.0" if lic == "CC BY-SA 4.0" else "CC0"
                 yield name, author, info["url"], "https://commons.wikimedia.org/?curid="+str(page["pageid"]), license_id
@@ -128,8 +128,7 @@ def prepare(data, seen):
 
 def choose(tag, rng, seen, used, reserve, local):
     term = rng.choice(TOPICS[tag])
-    sources = ["Openverse", "Commons"]
-    rng.shuffle(sources)
+    sources = ["Commons", "Openverse"]
     if tag == "Art":
         sources.insert(0, "Met")
     for source in ([] if local else sources):
