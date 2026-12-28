@@ -136,13 +136,14 @@ def check_creation():
  p.tap('#multi')
  assert p.input_value('#mode')=='Timed' and p.input_value('#nick')=='Sky'
  assert p.inner_text('#sizes [aria-pressed=true]')=='400'
- # Interrupt the first connection, then let the automatic retry reach the server.
- p.evaluate("""window.WebSocket=class {
-   constructor(){window.WebSocket=RealSocket;setTimeout(()=>this.onclose({code:1006}),10)}
+ # A sleeping host can reject several upgrades in a row before waking.
+ p.evaluate("""window.failures=0;window.WebSocket=class {
+   constructor(){if(++window.failures===5)window.WebSocket=RealSocket;setTimeout(()=>this.onclose({code:1006}),10)}
  };true""")
  p.tap('#create')
  p.get_by_text('Retrying automatically',exact=False).wait_for()
- p.wait_for_selector('#copy')
+ p.wait_for_selector('#copy',timeout=30000)
+ assert p.evaluate('window.failures')==5
  assert 'Sky' in p.inner_text('#guests')
  assert p.input_value('[aria-label=Pieces]')=='20'
  assert p.input_value('[aria-label="Game mode"]')=='Timed'

@@ -227,13 +227,19 @@ dialog.oncancel = (e) => {
   if (socket && !view) location.href = "/";
 };
 $("#help").ariaLabel = "How to play";
-function warmServer() {
+async function warmServer() {
   if (!navigator.onLine || !endpoint.startsWith("wss:")) return;
   const url = new URL("/healthz", endpoint);
   url.protocol = "https:";
-  fetch(url, { mode: "no-cors", credentials: "omit", cache: "no-store" }).catch(
-    () => {},
-  );
+  try {
+    const response = await fetch(url, {
+      credentials: "omit",
+      cache: "no-store",
+    });
+    return response.ok && (await response.json()).status === "ok";
+  } catch {
+    return false;
+  }
 }
 function duration(seconds) {
   const s = Math.floor(seconds);
@@ -416,7 +422,13 @@ function connect(options, name = $("#nick").value) {
     timer,
     hint,
     attempts = 0;
-  const started = Date.now();
+  const deadline = Date.now() + 90000;
+  let healthy = false;
+  function timeoutMessage() {
+    return healthy
+      ? "The server is online, but the live connection failed. Try switching between Wi-Fi and mobile data."
+      : "The room server hasn’t responded after 90 seconds. Check your connection and try again.";
+  }
   if (reconnecting) {
     modal('<h2>Reconnecting…</h2><a href="/">Leave room</a>');
     $("#close").onclick = () => (location.href = "/");
@@ -484,12 +496,20 @@ function connect(options, name = $("#nick").value) {
   function attempt() {
     if (!navigator.onLine)
       return failed("You’re offline. Reconnect to play with friends.");
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return failed(timeoutMessage());
     attempts++;
+    if (attempts === 3)
+      warmServer().then((ok) => {
+        healthy = !!ok;
+      });
     lock(true);
     status(
       attempts === 1
         ? "Contacting the room server…"
-        : "Trying again automatically…",
+        : healthy
+          ? "Room server online. Retrying the live connection…"
+          : "Waiting for the room server… Retrying automatically.",
     );
     try {
       ws = socket = new WebSocket(endpoint);
@@ -501,26 +521,24 @@ function connect(options, name = $("#nick").value) {
         status("The server may be waking up. This can take about a minute."),
       3000,
     );
-    const remaining = 90000 - (Date.now() - started);
+    // A sleeping service can reject upgrades immediately. Give the server
+    // the full wake-up window even when individual handshakes fail fast.
+    let sent = false;
     timer = setTimeout(
       () => {
-        // Only retry a stalled handshake before any room request has been sent.
-        if (
-          ws.readyState === 0 &&
-          attempts < 4 &&
-          Date.now() - started < 80000
-        ) {
-          ws.close();
-        } else {
-          failed(
-            "The server took too long to respond. Check your connection and try again.",
-          );
-        }
+        if (Date.now() >= deadline) return failed(timeoutMessage());
+        ws.close();
       },
-      Math.max(1, Math.min(attempts < 4 ? 20000 : 90000, remaining)),
+      Math.min(20000, remaining),
     );
     ws.onopen = () => {
       clearTimeout(hint);
+      clearTimeout(timer);
+      sent = true;
+      timer = setTimeout(
+        () => failed("The server didn’t confirm your room. Please try again."),
+        Math.min(15000, deadline - Date.now()),
+      );
       status(
         options.code ? "Checking your room code…" : "Setting up your room…",
       );
@@ -542,20 +560,24 @@ function connect(options, name = $("#nick").value) {
         setTimeout(() => connect({ code: state.code }, name), 1500);
         return;
       }
-      if (
-        navigator.onLine &&
-        attempts < 4 &&
-        Date.now() - started < 80000 &&
-        event.code !== 1008
-      ) {
-        status("Connection interrupted. Retrying automatically…");
-        timer = setTimeout(attempt, 1500 * attempts);
-      } else
-        failed(
-          navigator.onLine
-            ? "Couldn’t reach multiplayer. Please try again."
-            : "You’re offline. Reconnect to play with friends.",
+      if (!navigator.onLine)
+        return failed("You’re offline. Reconnect to play with friends.");
+      if (event.code === 1008)
+        return failed("Too many requests. Please wait a minute and try again.");
+      // Do not automatically send a second create request if the first
+      // may have reached the server before the reply was lost.
+      if (sent && !options.code)
+        return failed(
+          "The connection closed before your room was confirmed. Please try again.",
         );
+      const left = deadline - Date.now();
+      if (left <= 0) return failed(timeoutMessage());
+      status(
+        healthy
+          ? "Room server online. Retrying the live connection…"
+          : "Connection interrupted. Retrying automatically…",
+      );
+      timer = setTimeout(attempt, Math.min(1500 * attempts, 5000, left));
     };
   }
   let established = false;

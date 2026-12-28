@@ -8,7 +8,9 @@ ROOMS = "wss://jiggy-server.onrender.com/"
 
 
 def play(browser, mode):
-    host, guest = (browser.new_page() for _ in range(2))
+    mobile = dict(viewport=dict(width=390, height=844), is_mobile=True, has_touch=True)
+    host = browser.new_page(**mobile) if mode == "Race" else browser.new_page()
+    guest = browser.new_page()
     for page in (host, guest):
         page.on("pageerror", lambda err: print("::warning::Browser error " + str(err).splitlines()[0][:180]))
         page.on("websocket", lambda ws: ws.on("socketerror", lambda err: print("::warning::WebSocket error " + str(err)[:160])))
@@ -18,7 +20,10 @@ def play(browser, mode):
     host.click("#multi")
     host.select_option("#mode", mode)
     with host.expect_websocket() as connection:
-        host.click("#create")
+        if mode == "Race":
+            host.tap("#create")
+        else:
+            host.click("#create")
     assert connection.value.url == ROOMS
     host.wait_for_selector("#copy", timeout=95000)
     assert host.url.startswith(SITE + "/?room=")
@@ -71,7 +76,7 @@ def play(browser, mode):
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
-        for mode in ("Together", "Race", "Timed"):
+        for mode in ("Race", "Together", "Timed"):
             try:
                 play(browser, mode)
             except Exception as error:

@@ -9,6 +9,7 @@ const server = createServer(async (req, res) => {
   if (req.url === "/healthz") {
     res.writeHead(200, {
       "Content-Type": "application/json",
+      "Access-Control-Allow-Origin": "*",
       "Cache-Control": "no-store",
     });
     return res.end('{"status":"ok"}');
