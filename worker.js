@@ -233,9 +233,9 @@ export class PuzzleRoom extends DurableObject {
     if (!p) return;
     expire(r, now, () => this.broadcast());
     play(r, p, m, now, (_, changed) =>
-      this.broadcast(!["grab", "cancel"].includes(m.type), changed),
+      this.broadcast(!["grab", "cancel", "resync"].includes(m.type), changed),
     );
-    if (m.type === "cursor" && a.lock) {
+    if ((m.type === "cursor" || m.type === "hold") && a.lock) {
       const held = r.locks.get(a.lock.key);
       if (held && held.until > a.lock.until) {
         a.lock.until = held.until;

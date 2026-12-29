@@ -10,12 +10,20 @@ The prototype uses browser Canvas and native JavaScript modules with a Node.js W
 
 - My puzzles → Saved includes favorites and one solo save per picture and grid size on this device. Restart replaces only that save. Completed lists solved sizes, also marked 100% when choosing pieces. Offline caching requires localhost or HTTPS and a successful initial load.
 - Hosts set the grid and mode and can remove guests in the lobby. New guests are ready automatically and can opt out with Undo. Changing lobby settings keeps each guest’s choice. Returning players must confirm readiness for a rematch. Share a code, link or QR image. A QR code requires a server address reachable by the other device. Host controls pass to the next connected player when the host leaves.
-- Together shows live cursors, moving pieces and contributions. Dragging renews a 15-second lock. Race and Timed use separate boards. Timed offers 1, 3, 5, 10 or 15 minutes. Hosts can return everyone online to the lobby for a rematch.
+- Together shows live cursors, moving pieces and contributions. Holding a piece on a visible page renews its 15-second lock in all multiplayer modes. Race and Timed use separate boards. Timed offers 1, 3, 5, 10 or 15 minutes. Hosts can return everyone online to the lobby for a rematch.
 - Drag directly or tap an unplaced piece in the scrolling tray and tap its destination. Pinch or use the zoom buttons to magnify the fixed board. Drag a clear area to pan while zoomed. Edges and Shuffle tray only affect your local tray. The edge filter clears when no edges remain in the tray. Use the eye to show a movable picture above the blank board.
 - Expand the tray, select pieces, then choose Send to board. They remain loose until placed. Drag matching edges close together anywhere on the table, even outside the grid. They snap together and move as one without lifting your finger. The brush returns only unjoined pieces to the tray and skips pieces held by teammates. Drag a joined group to the tray to separate it.
-- Correct placements trigger a soft sound and short vibration on supported devices. The speaker button saves your preference. The picker shows your last and best completed times by picture, grid and mode on this device.
+- Correct placements trigger a soft sound and short vibration on supported devices. The speaker button controls sound. Help has a separate vibration switch. The picker shows your last and best completed times by picture, grid and mode on this device.
 - Open the invitation again or enter the room code in the same browser profile to resume a lobby or game. Jiggy remembers each seat on this site for 24 hours after connecting. Moving to a new tab releases a held piece and returns the old tab to the library. Empty rooms expire after ten minutes.
 - Share room codes only with invited players. Anyone with the code can join an open lobby. Larger puzzles may need zooming, especially on phones. See the [roadmap](ROADMAP.md).
+
+## Gameplay and recovery
+
+- The last solo puzzle and most recent room are reachable from Library. Solo time pauses when the tab is hidden. Restart asks before replacing progress. Saves stay on the current device and origin.
+- Use the tray with a pointer or select a piece with the keyboard, then use the arrow keys and Enter. Fit board resets zoom. Undo sweep briefly restores single pieces if the board has not changed. It expires on a new move or a server restart.
+- A lobby waits for the picture on each updated client before starting. Hosts can remove a guest whose device cannot load the image. A guest returning to a running match inherits the server clock.
+- Clients opt into revisioned board updates with `patches: 1`. New sockets, a fresh runtime, board resets and resync requests receive snapshots. A revision gap requests another snapshot. Older clients still receive full boards.
+- Offline invite handling requires one successful online installation. Invitations still need a connection to join. A newly installed worker activates when the old app tabs close.
 
 ## Deploy on Cloudflare Workers Free
 
@@ -70,7 +78,7 @@ Local static builds and previews default to solo play and offline caching. Produ
 
 Run **Live multiplayer** manually in GitHub Actions after both hosts finish deploying. It checks the Render health endpoint, opens two browser sessions on the Vercel production domain, joins a private invite, and finishes a 9-piece puzzle in each multiplayer mode. It uses no account credentials.
 
-Run `npm test` for deterministic generation and placement tests. With the server running on port 3000, run `node tests/room.mjs` for eight-player checks. With that server, Python Playwright and /usr/bin/chromium installed, run `python tests/browser.py` for multiplayer, offline and touch checks.
+Run `npm test` for deterministic generation and placement tests. With the server running on port 3000, run `node tests/room.mjs` for eight-player checks. With that server, Python Playwright and /usr/bin/chromium installed, run `python tests/browser.py` for multiplayer, offline and touch checks. Run `python tests/recovery.py` for white tray outlines, quota and media failures, offline invites, keyboard placement and lobby UI. Set `TEST_SITE` to test another local server.
 
 ## First release targets
 

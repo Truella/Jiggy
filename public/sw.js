@@ -1,4 +1,4 @@
-const name = "jiggy-v17";
+const name = "jiggy-v18";
 self.oninstall = (e) =>
   e.waitUntil(
     caches
@@ -9,10 +9,7 @@ self.oninstall = (e) =>
           "/photos.js",
           "/library.js",
           "/daily.json",
-          ...Array.from(
-            { length: 48 },
-            (_, i) => "/thumb" + (12 + i) + ".webp",
-          ),
+          "/storage.js",
           ..."book-open calendar-days chevron-up arrow-left eye edge shuffle volume-2 volume-x brush-cleaning play zoom-in zoom-out layout-grid"
             .split(" ")
             .map((i) => "/" + i + ".svg"),
@@ -37,9 +34,11 @@ self.oninstall = (e) =>
       .then(async () => {
         const c = await caches.open(name);
         const daily = await (await c.match("/daily.json")).json();
-        await c.addAll(
-          daily.map((_, i) => "/thumb" + (60 + i) + ".webp").slice(-100),
-        );
+        const thumbs = Array.from(
+          { length: 48 + daily.length },
+          (_, i) => "/thumb" + (12 + i) + ".webp",
+        ).slice(-100);
+        await Promise.allSettled(thumbs.map((path) => c.add(path)));
       }),
   );
 self.onactivate = (e) =>
@@ -62,8 +61,9 @@ self.onfetch = (e) => {
     (async () => {
       const cache = await caches.open(name);
       const photo = /^\/photo(\d+)\.webp$/.exec(url.pathname);
+      let res;
       try {
-        const res = await fetch(request);
+        res = await fetch(request);
         if (res.ok) {
           if (
             photo ||
@@ -73,11 +73,15 @@ self.onfetch = (e) => {
             await cache.put(request, res.clone()).catch(() => {});
           return res;
         }
-        if (!photo) return res;
+        if (!photo && res.status < 500) return res;
       } catch {}
       return (
         (await cache.match(request)) ||
+        (request.mode === "navigate" &&
+          url.pathname === "/" &&
+          (await cache.match("/"))) ||
         (photo && (await cache.match("/thumb" + photo[1] + ".webp"))) ||
+        res ||
         Response.error()
       );
     })(),

@@ -10,6 +10,7 @@
     href="/app.webmanifest"
   />
   <body>
+    <div id="notice" role="status" hidden></div>
     <header>
       <nav>
         <a href="/" class="brand"><i style="--i: url(puzzle.svg)"></i>Jiggy</a>
@@ -32,6 +33,7 @@
     </header>
     <main>
       <section id="home">
+        <div id="recent"></div>
         <button id="feature"></button>
         <div class="heading">
           <h1>Library</h1>
@@ -54,12 +56,19 @@
           <a href="/" aria-label="Back to library"
             ><i style="--i: url(arrow-left.svg)"></i
           ></a>
-          <b id="title"></b><span id="progress"></span><span id="time"></span>
+          <b id="title"></b><span id="progress" aria-live="polite"></span
+          ><span id="time"></span>
           <div id="tools"></div>
         </div>
         <div id="scores"></div>
         <div class="stage">
-          <canvas></canvas>
+          <canvas
+            tabindex="0"
+            aria-label="Puzzle board. Select a tray piece, then use arrow keys and Enter to place it."
+          ></canvas>
+          <button id="undoSweep" hidden>Undo sweep</button
+          ><button id="fit" hidden>Fit board</button>
+          <div id="hint" role="status" hidden></div>
           <aside id="picture" hidden>
             <button aria-label="Close picture">×</button>
           </aside>
@@ -74,7 +83,8 @@
             <i style="--i: url(chevron-up.svg)"></i>
           </button>
           <div id="tray"></div>
-          <button id="sendPieces" class="primary" hidden></button>
+          <button id="clearBatch" hidden>Clear</button
+          ><button id="sendPieces" class="primary" hidden></button>
         </div>
       </section>
     </main>

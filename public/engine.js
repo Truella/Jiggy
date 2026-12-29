@@ -86,12 +86,14 @@ function place({ pieces, dx, dy, g }) {
 export function snap(b, id, x, y, locked) {
   const match = magnet(b, id, x, y, locked);
   if (!match) return false;
+  sweeps.delete(b);
   place(match);
   return true;
 }
 export function drop(b, id, x, y, locked = () => false) {
   const p = b[id];
   if (!p || p.g < 0 || !Number.isFinite(x) || !Number.isFinite(y)) return 0;
+  sweeps.delete(b);
   const pieces = b.filter((q) => q.g === p.g);
   const dx = x - p.c,
     dy = y - p.r;
@@ -106,8 +108,25 @@ export function drop(b, id, x, y, locked = () => false) {
   return 0;
 }
 
+// Undo is deliberately short lived and never rolls back anyone else's move.
+const sweeps = new WeakMap();
+export function sweep(b, owner, locked = () => false) {
+  const loose = b.filter((p) => !p.tray && p.g >= 0);
+  returnPieces(b, null, locked);
+  const pieces = loose.filter((p) => p.tray);
+  if (pieces.length) sweeps.set(b, { owner, pieces, until: Date.now() + 8000 });
+  return pieces.length;
+}
+export function undoSweep(b, owner, locked = () => false) {
+  const last = sweeps.get(b);
+  if (!last || last.owner !== owner || Date.now() > last.until) return false;
+  sweeps.delete(b);
+  for (const p of last.pieces) if (p.tray && !locked(p.g)) p.tray = false;
+  return true;
+}
 // Only a deliberate drag to the tray can separate a joined section.
 export function returnPieces(b, group = null, locked = () => false) {
+  sweeps.delete(b);
   const counts = new Map();
   if (group === null) {
     for (const p of b)
@@ -130,6 +149,7 @@ export function scatter(b, ids, locked = () => false) {
     .map((id) => b[id])
     .filter((p) => p?.tray && p.g >= 0 && !locked(p.g));
   if (!batch.length) return;
+  sweeps.delete(b);
   const cells = b.map((p) => p.id);
   for (const p of b) {
     if (p.tray) continue;

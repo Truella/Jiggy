@@ -8,7 +8,7 @@ def page():
  p.goto('http://localhost:3000')
  return p
 def inspect(p):
- p.add_init_script("""window.WebSocket = class extends WebSocket { constructor(...args){super(...args);window.peer=this;this.addEventListener('message',e=>{if(JSON.parse(e.data).cursor!==undefined){window.remote=JSON.parse(e.data);return;}window.msg=JSON.parse(e.data); if(msg.b)window.pieces=msg.b})}}""")
+ p.add_init_script("""window.WebSocket = class extends WebSocket { constructor(...args){super(...args);window.peer=this;this.addEventListener('message',e=>{if(JSON.parse(e.data).cursor!==undefined){window.remote=JSON.parse(e.data);return;}window.msg=JSON.parse(e.data); if(msg.swept!==undefined||msg.denied)return; if(msg.b)window.pieces=msg.b;for(const [id,x,y,g,tray] of msg.changes||[])Object.assign(pieces[id],{x,y,g,tray})})}}""")
  p.reload()
 def points(p,pc):
  r=p.locator('.stage canvas').bounding_box()
@@ -51,6 +51,10 @@ def check_table():
    assert abs(box['x']+box['width']/2-X)<2 and abs(box['y']+box['height']/2-Y)<2
   p.mouse.up()
   assert not p.locator('.liftedPiece').count()
+ assert p.locator('#tray button:visible').count()==6
+ p.click('#brush')
+ assert p.locator('#tray button:visible').count()==7
+ p.click('#undoSweep')
  assert p.locator('#tray button:visible').count()==6
  p.click('#brush')
  assert p.locator('#tray button:visible').count()==7
@@ -145,7 +149,7 @@ def check_creation():
    close(){this.closed=true}
  };true""")
  p.tap('#create')
- p.get_by_text('The server may be waking up.',exact=False).wait_for()
+ p.get_by_text('Still connecting',exact=False).wait_for()
  assert p.is_disabled('#create')
  p.tap('#single')
  assert p.evaluate('pending.closed && !pending.onmessage')
@@ -271,6 +275,7 @@ p.goto('http://localhost:3000')
 p.locator('.card').first.tap()
 pcs=p.evaluate("""async()=>{const {board}=await import('/engine.js');Date.now=()=>12345;return board(3,12345)}""")
 p.tap('#solo')
+p.wait_for_selector('#tray button:visible')
 p.evaluate('Date.now=()=>137345')
 cdp=p.context.new_cdp_session(p)
 p.tap('#edges')

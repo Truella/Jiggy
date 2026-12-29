@@ -81,10 +81,10 @@
       note.textContent =
         "Checking " +
         url.hostname +
-        ". A sleeping server can take about a minute to start.";
+        ". Checking the service and live rooms.";
       http.textContent = "Checking…";
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 75000);
+      const timer = setTimeout(() => controller.abort(), 12000);
       try {
         const res = await fetch(health, {
           signal: controller.signal,

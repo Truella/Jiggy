@@ -29,7 +29,7 @@ function outline(edges) {
   path.closePath();
   return path;
 }
-export function mount(state, playing, move) {
+export function mount(state, playing, move, image) {
   const canvas = document.querySelector("canvas"),
     ctx = canvas.getContext("2d");
   const { n, img, b } = state();
@@ -69,6 +69,11 @@ export function mount(state, playing, move) {
     selected = undefined;
     refresh();
   };
+  const clearBatch = $("#clearBatch");
+  clearBatch.onclick = () => {
+    batch.clear();
+    refresh();
+  };
   submit.onclick = () => {
     if (!playing() || !batch.size) return;
     const selection = [...batch];
@@ -105,15 +110,27 @@ export function mount(state, playing, move) {
       const c = preview.getContext("2d");
       c.translate(18, 18);
       c.scale(64, 64);
+      c.save();
       c.clip(paths[id]);
       c.drawImage(tile, -p.c, -p.r, n, n);
+      c.restore();
+      // Trace the actual cut, including inward tabs, even on pure white artwork.
+      c.strokeStyle = "rgba(40,31,74,0.58)";
+      c.lineWidth = 1.65 / 64;
+      c.stroke(paths[id]);
       button.append(preview);
-      button.onclick = () => {
+      button.onclick = (e) => {
         if (!playing()) return;
         if (expanded()) {
           if (batch.has(id)) batch.delete(id);
           else batch.add(id);
-        } else selected = selected === id ? undefined : id;
+        } else {
+          selected = selected === id ? undefined : id;
+          if (!e.detail && selected !== undefined) {
+            canvas.focus();
+            keyCell = { x: 0, y: 0 };
+          }
+        }
         refresh();
       };
       // Swipe along the tray to scroll and drag toward the board to pick up.
@@ -256,16 +273,19 @@ export function mount(state, playing, move) {
       const p = b[id];
       // Keep pointer capture on the invisible tray slot until release.
       if (drag?.lifted && drag.p.id === id) continue;
-      button.hidden = !p.tray || p.g < 0 || (edges && !p.edges.includes(0));
-      button.disabled = locks.includes(p.g);
+      const hide = !p.tray || p.g < 0 || (edges && !p.edges.includes(0));
+      if (button.hidden !== hide) button.hidden = hide;
+      if (button.disabled !== locks.includes(p.g))
+        button.disabled = locks.includes(p.g);
       if ((button.hidden || button.disabled) && selected === id)
         selected = undefined;
       if (button.hidden || button.disabled) batch.delete(id);
       const chosen = expanded() ? batch.has(id) : id === selected;
       button.classList.toggle("chosen", chosen);
-      button.setAttribute("aria-pressed", chosen);
+      if (button.getAttribute("aria-pressed") !== String(chosen))
+        button.setAttribute("aria-pressed", chosen);
     }
-    submit.hidden = !batch.size;
+    clearBatch.hidden = submit.hidden = !batch.size;
     submit.textContent = "Send to board (" + batch.size + ")";
     draw();
   }
@@ -282,34 +302,83 @@ export function mount(state, playing, move) {
     for (const id of ids) tray.append(thumbs.get(id));
     tray.scrollTo(0, 0);
   };
-  const image = new Image();
   const paths = b.map((p) => outline(p.edges));
   const tile = document.createElement("canvas");
-  image.onload = () => {
-    const photo = img >= 12;
-    const side = photo ? image.naturalWidth : 358;
-    tile.width = tile.height = side;
-    tile
-      .getContext("2d")
-      .drawImage(
-        image,
-        photo ? 0 : (img % 3) * 362 + 2,
-        photo ? 0 : Math.floor(img / 3) * 362 + 2,
-        side,
-        side,
-        0,
-        0,
-        side,
-        side,
-      );
-    populate();
+  const side = img >= 12 ? image.naturalWidth : 358;
+  tile.width = tile.height = side;
+  tile
+    .getContext("2d")
+    .drawImage(
+      image,
+      img >= 12 ? 0 : (img % 3) * 362 + 2,
+      img >= 12 ? 0 : Math.floor(img / 3) * 362 + 2,
+      side,
+      side,
+      0,
+      0,
+      side,
+      side,
+    );
+  let keyCell = null,
+    frame;
+  function scheduleDraw() {
+    frame ??= requestAnimationFrame(() => {
+      frame = undefined;
+      draw();
+    });
+  }
+  const lease = state().code
+    ? setInterval(() => {
+        if (!document.hidden && drag?.p && playing()) move("hold", drag.p.id);
+      }, 5000)
+    : null;
+  canvas.onkeydown = (e) => {
+    if (!playing() || expanded() || drag || selected === undefined) return;
+    if (e.key === "Escape") {
+      keyCell = null;
+      selected = undefined;
+      refresh();
+      return;
+    }
+    if (
+      ![
+        "ArrowUp",
+        "ArrowDown",
+        "ArrowLeft",
+        "ArrowRight",
+        "Enter",
+        " ",
+      ].includes(e.key)
+    )
+      return;
+    e.preventDefault();
+    keyCell ??= { x: 0, y: 0 };
+    if (e.key === "Enter" || e.key === " ") {
+      const id = selected;
+      selected = undefined;
+      move("grab", id);
+      move("drop", id, keyCell.x, keyCell.y);
+      keyCell = null;
+      refresh();
+      return;
+    }
+    keyCell.x = Math.max(
+      0,
+      Math.min(
+        n - 1,
+        keyCell.x + (e.key === "ArrowRight") - (e.key === "ArrowLeft"),
+      ),
+    );
+    keyCell.y = Math.max(
+      0,
+      Math.min(
+        n - 1,
+        keyCell.y + (e.key === "ArrowDown") - (e.key === "ArrowUp"),
+      ),
+    );
+    fit();
   };
-  if (img >= 12)
-    image.onerror = () => {
-      image.onerror = null;
-      image.src = "thumb" + img + ".webp";
-    };
-  image.src = img >= 12 ? "photo" + img + ".webp" : "gallery.webp";
+  $("#fit").onclick = () => fit();
   let zoom = 1,
     ox = 0,
     oy = 0,
@@ -339,7 +408,7 @@ export function mount(state, playing, move) {
         x,
         y,
         (g) => locks.includes(g) || drag.pending?.has(g),
-        Math.min(0.16, 12 / scale),
+        Math.min(e.pointerType === "touch" ? 0.2 : 0.16, 12 / scale),
       );
     if (match) {
       // Render immediately while the room server validates the join.
@@ -369,8 +438,15 @@ export function mount(state, playing, move) {
     const w = canvas.clientWidth,
       h = canvas.clientHeight,
       d = devicePixelRatio;
-    canvas.width = w * d;
-    canvas.height = h * d;
+    const width = Math.round(w * d),
+      height = Math.round(h * d);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    ctx.clearRect(0, 0, width, height);
+    ctx.save();
+    $("#fit").hidden = zoom === 1;
     const base = Math.min(w, h) / (n + 0.2);
     if (!drag) {
       let extentX = n / 2,
@@ -451,6 +527,15 @@ export function mount(state, playing, move) {
       ctx.stroke(paths[p.id]);
       ctx.restore();
     }
+    if (
+      keyCell &&
+      selected !== undefined &&
+      document.activeElement === canvas
+    ) {
+      ctx.strokeStyle = "#5533a0";
+      ctx.lineWidth = 3 / scale;
+      ctx.strokeRect(keyCell.x, keyCell.y, 1, 1);
+    }
     ctx.setTransform(d, 0, 0, d, 0, 0);
     for (const [i, c] of cursors) {
       if (!state().scores[i]?.online || state().done) continue;
@@ -468,6 +553,7 @@ export function mount(state, playing, move) {
       ctx.fillStyle = "white";
       ctx.fillText(name, x + 12, y + 27);
     }
+    ctx.restore();
   }
   function fit() {
     zoom = 1;
@@ -527,6 +613,7 @@ export function mount(state, playing, move) {
       });
   };
   canvas.onpointerdown = (e) => {
+    keyCell = null;
     if (
       !playing() ||
       expanded() ||
@@ -601,7 +688,7 @@ export function mount(state, playing, move) {
       ox = drag.ox + x;
       oy = drag.oy + y;
     }
-    draw();
+    scheduleDraw();
   };
   canvas.onpointerup =
     canvas.onpointercancel =
@@ -694,7 +781,15 @@ export function mount(state, playing, move) {
       draw();
     }, 2500);
     cursors.set(m.cursor, m);
-    draw();
+    scheduleDraw();
+  };
+  refresh.reject = (id) => {
+    if (drag?.p?.id !== id) return;
+    putAway();
+    drag = null;
+    drawer.classList.remove("returning");
+    move("cancel", id);
+    refresh();
   };
   refresh.destroy = () => {
     putAway();
@@ -702,7 +797,10 @@ export function mount(state, playing, move) {
     picture.hidden = true;
     picture.removeAttribute("style");
     $("#reference").setAttribute("aria-pressed", false);
-    image.onload = null;
+    clearInterval(lease);
+    cancelAnimationFrame(frame);
+    canvas.onkeydown = null;
+    $("#fit").hidden = $("#undoSweep").hidden = clearBatch.hidden = true;
     observer.disconnect();
     tray.replaceChildren();
     for (const c of cursors.values()) clearTimeout(c.timer);
@@ -710,5 +808,6 @@ export function mount(state, playing, move) {
     submit.hidden = true;
     $("#edges").setAttribute("aria-pressed", false);
   };
+  populate();
   return refresh;
 }

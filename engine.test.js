@@ -89,3 +89,22 @@ for (const n of sizes)
     assert.equal(drop(b, 0, 0, 0), 3);
     assert.equal(snap(b, n, 0, 1), false);
   });
+
+import { sweep, undoSweep } from "./public/engine.js";
+test("Undo sweep respects the player, locks and subsequent moves", () => {
+  const b = board(3, 123);
+  drop(b, 0, -1, 0);
+  drop(b, 5, 0, 1);
+  assert.equal(sweep(b, "A"), 2);
+  assert.equal(undoSweep(b, "B"), false);
+  assert.equal(
+    undoSweep(b, "A", (g) => g === 5),
+    true,
+  );
+  assert.equal(b[0].tray, false);
+  assert.equal(b[5].tray, true);
+  assert.equal(sweep(b, "A"), 1);
+  drop(b, 5, 2, 1);
+  assert.equal(undoSweep(b, "A"), false);
+  assert.equal(b[5].g, -1);
+});

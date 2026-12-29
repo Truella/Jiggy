@@ -1,4 +1,6 @@
 import {
+  sweep,
+  undoSweep,
   board,
   drop,
   snap,
@@ -16,17 +18,46 @@ function resetBoards(r) {
 function release(r, p) {
   for (const [key, v] of r.locks) if (v.player === p) r.locks.delete(key);
 }
+// A socket starts with a snapshot, including after a Worker wakes up.
+// Only coordinates, membership and group can change within one board.
+const baselines = new WeakMap();
+function packet(p) {
+  if (!p.patches) return { b: p.b };
+  const last = baselines.get(p.ws);
+  const full = last?.board !== p.b;
+  const prev = full ? [] : last.values;
+  const changes = [];
+  for (const q of p.b) {
+    const old = prev[q.id];
+    if (
+      old &&
+      old[1] === q.x &&
+      old[2] === q.y &&
+      old[3] === q.g &&
+      old[4] === q.tray
+    )
+      continue;
+    const entry = [q.id, q.x, q.y, q.g, q.tray];
+    prev[q.id] = entry;
+    if (!full) changes.push(entry);
+  }
+  const rev = full ? 1 : last.rev + 1;
+  baselines.set(p.ws, { board: p.b, values: prev, rev });
+  return full ? { b: p.b, rev } : { changes, rev };
+}
 function sync(r, changed) {
   const scores = r.players.map((p) => ({
     name: p.name,
     score: p.score,
     online: !!p.ws,
     ready: !!p.ready,
+    loading: !!p.loading,
   }));
   for (const p of r.players) {
     if (!p.ws) continue;
     if (p.ws.bufferedAmount > 1024 * 1024) {
-      p.ws.terminate();
+      if (p.ws.terminate) p.ws.terminate();
+      else p.ws.close(4010, "Slow connection");
       continue;
     }
     const locks = [...r.locks.values()]
@@ -49,7 +80,7 @@ function sync(r, changed) {
         end: r.end,
         now: Date.now(),
         done: r.done,
-        b: !changed || changed.b === p.b ? p.b : undefined,
+        ...(!changed || changed.b === p.b ? packet(p) : {}),
       }),
     );
   }
@@ -67,6 +98,16 @@ function budget(limit, period) {
   };
 }
 function play(r, p, m, now, sync) {
+  if (m.type === "resync") {
+    baselines.delete(p.ws);
+    sync(r, p);
+    return;
+  }
+  if (m.type === "loaded" && p.loading) {
+    p.loading = false;
+    sync(r);
+    return;
+  }
   const host = r.players.find((q) => q.ws);
   if (m.type === "rematch" && r.done && p === host) {
     // A returning guest still needs to confirm if they reopen the lobby.
@@ -118,6 +159,7 @@ function play(r, p, m, now, sync) {
     r.players[0] === p &&
     !r.start &&
     r.players.length >= 2 &&
+    !r.players.some((q) => q.loading) &&
     r.players.slice(1).every((q) => q.ready)
   ) {
     delete r.previousRound;
@@ -154,9 +196,14 @@ function play(r, p, m, now, sync) {
   const lockKey = (g) =>
     (r.mode === "Together" ? "all" : r.players.indexOf(p)) + ":" + g;
   const locked = (g) => r.locks.has(lockKey(g));
-  if (m.type === "sweep" || m.type === "scatter") {
-    if (m.type === "sweep") returnPieces(p.b, null, locked);
-    else scatter(p.b, m.id, locked);
+  if (m.type === "undoSweep" || m.type === "sweep" || m.type === "scatter") {
+    if (m.type === "undoSweep") {
+      if (!undoSweep(p.b, p, locked))
+        return p.ws.send(JSON.stringify({ denied: "undoSweep" }));
+    } else if (m.type === "sweep") {
+      const swept = sweep(p.b, p, locked);
+      if (p.patches) p.ws.send(JSON.stringify({ swept }));
+    } else scatter(p.b, m.id, locked);
     sync(r, p);
     return;
   }
@@ -164,6 +211,11 @@ function play(r, p, m, now, sync) {
   if (!piece || piece.g < 0) return;
   const g = piece.g,
     key = lockKey(g);
+  if (m.type === "hold") {
+    const lock = r.locks.get(key);
+    if (lock?.player === p && lock.until > now) lock.until = now + 15000;
+    return;
+  }
   if (m.type === "grab" && !r.locks.has(key)) {
     release(r, p);
     r.locks.set(key, { player: p, g, until: now + 15000 });
@@ -185,7 +237,11 @@ function play(r, p, m, now, sync) {
     if (m.type === "return") returnPieces(p.b, g);
     if (m.type === "drop") p.score += drop(p.b, m.id, m.x, m.y, locked);
     if (p.b.every((q) => q.g < 0)) r.done = now;
-  } else return;
+  } else {
+    if (["grab", "snap", "drop", "return"].includes(m.type) && p.patches)
+      p.ws.send(JSON.stringify({ denied: m.type, id: m.id }));
+    return;
+  }
   sync(r, p);
 }
 function expire(r, now, sync) {
@@ -219,7 +275,11 @@ function addPlayer(r, m) {
     previous.close(4001, "Room moved to another tab");
   }
   if (!found && (r.start || r.players.length >= 8))
-    return "Room full or in progress";
+    return !m.patches
+      ? "Room full or in progress"
+      : r.start
+        ? "Already playing"
+        : "Room full";
   const p = found || {
     name: m.name.trim().slice(0, 18) || "Guest " + (r.players.length + 1),
     token: m.token,
@@ -230,6 +290,8 @@ function addPlayer(r, m) {
         ? r.players[0].b
         : board(r.n, r.seed),
   };
+  p.patches = m.patches === 1;
+  p.loading = p.patches && !r.start;
   if (!found) r.players.push(p);
   return p;
 }
