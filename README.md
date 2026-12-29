@@ -137,4 +137,4 @@ Open the speech bubble during a multiplayer round for preset replies, reactions 
 
 ## Optional support link
 
-To show **Buy me a malt** in Help and after a round, set the build variable `JIGGY_SUPPORT_URL` to a public HTTPS checkout page and rebuild. For local unbuilt use, the default is in `public/support.js`. Leave both blank to hide the link. Use a public URL only. The link opens externally with no referrer. No payment widget or third-party scripts are loaded.
+**Buy me a malt** in Help and after a round opens the Truella profile configured in `public/support.js`. To override it, set the build variable `JIGGY_SUPPORT_URL` to a public HTTPS checkout page and rebuild. Leave both blank to hide the link. Use a public URL only. The link opens externally with no referrer. No payment widget or third-party scripts are loaded.
