@@ -476,6 +476,7 @@ export function mount(state, playing, move, image) {
 
     left = (w - scale * n) / 2 + ox;
     top = (h - scale * n) / 2 + oy;
+    refresh.positionPings?.(left, top, scale, side);
     ctx.scale(d, d);
     if (zoom > 1) {
       ctx.beginPath();
@@ -621,6 +622,14 @@ export function mount(state, playing, move, image) {
       (drag && !pointers.size)
     )
       return;
+    if (refresh.point && !drag && !pointers.size) {
+      refresh.point(
+        (e.offsetX - left) / scale,
+        (e.offsetY - top) / scale,
+        inside(e),
+      );
+      return;
+    }
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
     if (pointers.size === 2) {
@@ -792,6 +801,7 @@ export function mount(state, playing, move, image) {
     refresh();
   };
   refresh.destroy = () => {
+    refresh.chat?.destroy();
     putAway();
     picture.querySelector(".art")?.remove();
     picture.hidden = true;

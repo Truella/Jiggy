@@ -1,3 +1,4 @@
+import { cleanMessage, reactions } from "./public/social.js";
 import {
   sweep,
   undoSweep,
@@ -52,6 +53,7 @@ function sync(r, changed) {
     online: !!p.ws,
     ready: !!p.ready,
     loading: !!p.loading,
+    silenced: p.silenced || undefined,
   }));
   for (const p of r.players) {
     if (!p.ws) continue;
@@ -66,6 +68,7 @@ function sync(r, changed) {
     p.ws.send(
       JSON.stringify({
         code: r.code,
+        social: p.social || undefined,
         me: r.players.indexOf(p),
         scores,
         minutes: r.minutes,
@@ -97,6 +100,35 @@ function budget(limit, period) {
     return true;
   };
 }
+// The live channel has no history. Only send to clients that negotiated it.
+// A burst of three events is followed by one new allowance every two seconds.
+const socialLimits = new WeakMap();
+function relay(r, p, m) {
+  const fail = (reason) => p.ws.send(JSON.stringify({ socialError: reason }));
+  if (p.silenced) return fail("The host muted your chat for this round.");
+  if (!socialLimits.has(p)) socialLimits.set(p, budget(3, 6000));
+  if (!socialLimits.get(p)())
+    return fail("Give others a moment. Try again in a few seconds.");
+  const event = { from: r.players.indexOf(p), kind: m.kind };
+  if (event.kind === "ping") {
+    if (
+      r.mode !== "Together" ||
+      ![m.x, m.y].every((v) => Number.isFinite(v) && v >= 0 && v < r.n)
+    )
+      return;
+    event.x = m.x;
+    event.y = m.y;
+  } else if (event.kind === "reaction") {
+    if (!reactions.includes(m.text)) return;
+    event.text = m.text;
+  } else if (event.kind === "text") {
+    event.text = cleanMessage(m.text);
+    if (!event.text) return fail("Send 1–120 characters without links.");
+  } else return;
+  const data = JSON.stringify({ event });
+  for (const q of r.players)
+    if (q.social && q.ws && (q.ws.bufferedAmount ?? 0) < 65536) q.ws.send(data);
+}
 function play(r, p, m, now, sync) {
   if (m.type === "resync") {
     baselines.delete(p.ws);
@@ -113,7 +145,10 @@ function play(r, p, m, now, sync) {
     // A returning guest still needs to confirm if they reopen the lobby.
     r.previousRound = r.players.map((q) => q.token);
     r.players = r.players.filter((q) => q.ws);
-    for (const guest of r.players) guest.ready = false;
+    for (const guest of r.players) {
+      guest.ready = false;
+      delete guest.silenced;
+    }
     r.start = r.end = r.done = 0;
     r.locks.clear();
     resetBoards(r);
@@ -169,6 +204,22 @@ function play(r, p, m, now, sync) {
     return;
   }
   if (!r.start || now < r.start || r.done || (r.end && now >= r.end)) return;
+  if (m.type === "social" || m.type === "moderate") {
+    if (!p.social || !p.ws || !r.players.includes(p)) return;
+    if (m.type === "social") return relay(r, p, m);
+    const target = Number.isInteger(m.index) && r.players[m.index];
+    if (
+      host === p &&
+      target &&
+      target !== p &&
+      typeof m.silenced === "boolean" &&
+      !!target.silenced !== m.silenced
+    ) {
+      target.silenced = m.silenced;
+      sync(r);
+    }
+    return;
+  }
   if (m.type === "cursor") {
     if (
       r.mode !== "Together" ||
@@ -290,6 +341,7 @@ function addPlayer(r, m) {
         ? r.players[0].b
         : board(r.n, r.seed),
   };
+  p.social = m.social === 1;
   p.patches = m.patches === 1;
   p.loading = p.patches && !r.start;
   if (!found) r.players.push(p);

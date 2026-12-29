@@ -1,3 +1,5 @@
+import { roomChat } from "./chat.js";
+import support from "./support.js";
 import endpoint from "./endpoint.js";
 import { roster, lobby, podium } from "./room.js";
 import {
@@ -240,9 +242,24 @@ function closeDialog() {
   dialog.close();
 }
 $("#close").onclick = closeDialog;
+function supportLink() {
+  if (!support) return;
+  const link = document.createElement("a");
+  try {
+    link.href = new URL(support).href;
+  } catch {
+    return;
+  }
+  if (link.protocol !== "https:" || link.username || link.password) return;
+  link.className = "supportLink";
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = "Buy me a malt ↗";
+  $("#content").append(link);
+}
 $("#help").onclick = () => {
   modal(
-    "<h2>How to play</h2><p>Pick a picture and a grid size. Drag pieces onto the blank board. Pinch to zoom, then drag an empty area with one finger to pan. Use the eye for a movable reference. Expand the tray to select several pieces and send them to the board. Drag matching edges close together and they snap into a group you can keep moving, even outside the grid. The brush sweeps single pieces into the tray. Drag a group to the tray to separate it. Use the speaker for placement sounds. Use arrow keys and Enter after selecting a piece by keyboard.</p><p>Choose Together for a shared puzzle, Race to finish first, or Timed for a timed contest. Share your room code with friends.</p>",
+    "<h2>How to play</h2><p>Pick a picture and a grid size. Drag pieces onto the blank board. Pinch to zoom, then drag an empty area with one finger to pan. Use the eye for a movable reference. Expand the tray to select several pieces and send them to the board. Drag matching edges close together and they snap into a group you can keep moving, even outside the grid. The brush sweeps single pieces into the tray. Drag a group to the tray to separate it. Use the speaker for placement sounds. Use arrow keys and Enter after selecting a piece by keyboard.</p><p>Choose Together for a shared puzzle, Race to finish first, or Timed for a timed contest. Share your room code with friends. During play, open the chat bubble for messages, reactions and mute controls. In Together, choose Point and tap a spot on the puzzle.</p>",
   );
   $("#content").insertAdjacentHTML(
     "beforeend",
@@ -259,6 +276,7 @@ $("#help").onclick = () => {
     show();
   };
   show();
+  supportLink();
 };
 dialog.oncancel = (e) => {
   cancelConnection?.();
@@ -523,7 +541,11 @@ let socket,
   state,
   view,
   offset = 0;
-const send = (m) => socket?.readyState === 1 && socket.send(JSON.stringify(m));
+function send(m) {
+  if (socket?.readyState !== 1) return false;
+  socket.send(JSON.stringify(m));
+  return true;
+}
 // Keep the room secret out of invitation URLs. A new tab in the same
 // browser can recover a seat without trusting player names.
 const seatKey = (code) => "jiggy:seat:" + code;
@@ -759,7 +781,7 @@ function connect(options, name = $("#nick").value, previousToken) {
       status(
         options.code ? "Checking your room code…" : "Setting up your room…",
       );
-      send({ ...options, name, token, patches: 1 });
+      send({ ...options, name, token, patches: 1, social: 1 });
     };
     ws.onmessage = receive;
     ws.onclose = (event) => {
@@ -831,6 +853,11 @@ function connect(options, name = $("#nick").value, previousToken) {
     }
     if (!m || typeof m !== "object") {
       ws.close(4002, "Invalid response");
+      return;
+    }
+    if (m.event || m.socialError) {
+      if (m.socialError) view?.chat?.error(m.socialError);
+      else view?.chat?.receive(m.event);
       return;
     }
     if (m.img !== undefined && !names[m.img]) {
@@ -1076,6 +1103,11 @@ function update(m) {
       write("learned", true);
     }
   }
+  if (m.done) view.chat?.destroy();
+  else if (m.code && m.social) {
+    view.chat ??= roomChat(view, () => state, send);
+    view.chat.update();
+  }
   view();
 
   const placed = m.b.filter((p) => p.g < 0).length;
@@ -1128,6 +1160,7 @@ function update(m) {
       $("#again").before(again);
     }
     $("#again").onclick = () => (location.href = "/");
+    supportLink();
   }
 }
 function tick() {
@@ -1139,6 +1172,7 @@ function tick() {
   );
   const countdown = $("#countdown");
   countdown.hidden = now >= state.start;
+  $("#chatOpen").disabled = !countdown.hidden;
   if (!countdown.hidden)
     countdown.textContent = Math.ceil((state.start - now) / 1000);
   $("#time").textContent =

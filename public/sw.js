@@ -1,4 +1,4 @@
-const name = "jiggy-v18";
+const name = "jiggy-v19";
 self.oninstall = (e) =>
   e.waitUntil(
     caches
@@ -10,7 +10,10 @@ self.oninstall = (e) =>
           "/library.js",
           "/daily.json",
           "/storage.js",
-          ..."book-open calendar-days chevron-up arrow-left eye edge shuffle volume-2 volume-x brush-cleaning play zoom-in zoom-out layout-grid"
+          "/chat.js",
+          "/social.js",
+          "/support.js",
+          ..."message-circle map-pin send sliders-horizontal x book-open calendar-days chevron-up arrow-left eye edge shuffle volume-2 volume-x brush-cleaning play zoom-in zoom-out layout-grid"
             .split(" ")
             .map((i) => "/" + i + ".svg"),
           "/style.css",

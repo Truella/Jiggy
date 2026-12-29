@@ -58,6 +58,15 @@
           ></a>
           <b id="title"></b><span id="progress" aria-live="polite"></span
           ><span id="time"></span>
+          <button
+            id="chatOpen"
+            hidden
+            aria-label="Room chat"
+            aria-expanded="false"
+            aria-controls="chat"
+          >
+            <i style="--i: url(message-circle.svg)"></i>
+          </button>
           <div id="tools"></div>
         </div>
         <div id="scores"></div>
@@ -66,6 +75,11 @@
             tabindex="0"
             aria-label="Puzzle board. Select a tray piece, then use arrow keys and Enter to place it."
           ></canvas>
+          <div id="pingMarkers" aria-hidden="true"></div>
+          <div id="chatFlash" role="status" hidden></div>
+          <button id="cancelPing" hidden>
+            Tap the puzzle to point · Cancel
+          </button>
           <button id="undoSweep" hidden>Undo sweep</button
           ><button id="fit" hidden>Fit board</button>
           <div id="hint" role="status" hidden></div>

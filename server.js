@@ -124,7 +124,7 @@ sockets.on("connection", (ws, req) => {
     }
     if (!m || typeof m !== "object") return;
     const now = Date.now();
-    if (m.type !== "cursor" && !actions())
+    if (m.type !== "cursor" && m.type !== "social" && !actions())
       return ws.close(1008, "Action limit");
     if (!p) {
       if (m.type === "check") {

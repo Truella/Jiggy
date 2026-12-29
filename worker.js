@@ -179,7 +179,7 @@ export class PuzzleRoom extends DurableObject {
       return;
     }
     if (!m || typeof m !== "object") return;
-    if (m.type !== "cursor" && !c.actions())
+    if (m.type !== "cursor" && m.type !== "social" && !c.actions())
       return ws.close(1008, "Action limit");
     const { a } = c;
     const now = Date.now();

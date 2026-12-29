@@ -27,3 +27,14 @@ if (process.argv.includes("--cloudflare")) {
     'export default location.origin.replace(/^http/, "ws") + "/ws";\n',
   );
 }
+
+const support = process.env.JIGGY_SUPPORT_URL?.trim();
+if (support) {
+  const url = new URL(support);
+  if (url.protocol !== "https:" || url.username || url.password)
+    throw Error("Use a public HTTPS support link.");
+  await writeFile(
+    "dist/support.js",
+    "export default " + JSON.stringify(url.href) + ";\n",
+  );
+}

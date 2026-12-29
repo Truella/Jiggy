@@ -125,3 +125,16 @@ The generator checks Openverse for CC0 images, Wikimedia Commons for CC0 and CC 
 To check sourcing, run the workflow manually with Preview selected. The preview generates the following day's batch on the runner and skips the push. To retry a failed publication, clear Preview. GitHub Actions uses its repository token for the push and the repository owner's Git identity on the commit. Keep GitHub Actions and Vercel connected. Scheduled workflows in public repositories can be disabled after 60 days of repository inactivity.
 
 The archive grows by five images and thumbnails per successful day. Monitor repository size and hosting quotas. Never remove, reorder or reuse catalog entries. If an image needs replacing, preserve its numeric ID. A separately hosted multiplayer server must update its catalog alongside the frontend.
+
+## Room chat and pings
+
+Open the speech bubble during a multiplayer round for preset replies, reactions and short plain-text messages. In Together, choose **Point** and tap inside the puzzle to mark a shared location for three seconds. The ring follows each player's zoom and pan. Competitive games don't relay positions.
+
+- Messages go through the existing room WebSocket. The server validates the sender, mode, message length and cooldown, then relays only to connected clients that opted into this protocol. No chat transcript is saved or replayed. The browser holds up to 20 entries until the round ends or the connection closes.
+- Chat settings let you mute a player or all chat locally. The active host can mute a player for the room until the next round. This does not stop them playing. Room moderation changes are saved with room state.
+- The text limit is 120 UTF-16 units. Common web links are rejected and text is never treated as HTML. Each player can send a burst of three events, replenished at one event every two seconds.
+- With the local server running, run `python tests/social.py` to test two-player communication in all modes. Set `TEST_SITE` for a local Worker. Set `SCREEN_DIR` to an existing directory to save example screenshots.
+
+## Optional support link
+
+To show **Buy me a malt** in Help and after a round, set the build variable `JIGGY_SUPPORT_URL` to a public HTTPS checkout page and rebuild. For local unbuilt use, the default is in `public/support.js`. Leave both blank to hide the link. Use a public URL only. The link opens externally with no referrer. No payment widget or third-party scripts are loaded.
