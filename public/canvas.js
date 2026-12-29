@@ -1,3 +1,4 @@
+import { magnet } from "./engine.js";
 import { colors } from "./room.js";
 function outline(edges) {
   const path = new Path2D();
@@ -164,7 +165,14 @@ export function mount(state, playing, move) {
           swiping = false;
           sliding = true;
           selected = undefined;
-          drag = { p: q, id: e.pointerId, g: q.g, dx: 0, dy: 0, lifted: true };
+          drag = {
+            p: { ...q },
+            id: e.pointerId,
+            g: q.g,
+            dx: 0,
+            dy: 0,
+            lifted: true,
+          };
           button.classList.remove("chosen");
           button.classList.add("lifting");
           floating.width = floating.height = preview.width;
@@ -184,12 +192,11 @@ export function mount(state, playing, move) {
           "px," +
           (e.clientY - size / 2) +
           "px)";
-        drag.dx = (e.clientX - rect.left - left) / scale - 0.5 - q.x;
-        drag.dy = (e.clientY - rect.top - top) / scale - 0.5 - q.y;
-        if (performance.now() - last >= 100) {
-          last = performance.now();
-          move("cursor", id, q.x + drag.dx, q.y + drag.dy);
-        }
+        follow(
+          e,
+          (e.clientX - rect.left - left) / scale - 0.5,
+          (e.clientY - rect.top - top) / scale - 0.5,
+        );
         draw();
       };
       button.onpointerup =
@@ -199,7 +206,7 @@ export function mount(state, playing, move) {
             from = null;
             if (!sliding || drag?.id !== e.pointerId) return;
             putAway();
-            const { p } = drag;
+            const { p, pullX = 0, pullY = 0 } = drag;
             drag = null;
             const bounds = canvas.getBoundingClientRect();
             const cancel =
@@ -211,9 +218,14 @@ export function mount(state, playing, move) {
             if (cancel) move("cancel", id);
             else {
               const target = tablePoint(e);
-              move("drop", p.id, target.x - 0.5, target.y - 0.5);
+              move(
+                "drop",
+                p.id,
+                target.x - 0.5 + pullX,
+                target.y - 0.5 + pullY,
+              );
             }
-            draw();
+            refresh();
           };
       button.addEventListener(
         "click",
@@ -242,6 +254,8 @@ export function mount(state, playing, move) {
     $("#edges").setAttribute("aria-pressed", edges);
     for (const [id, button] of thumbs) {
       const p = b[id];
+      // Keep pointer capture on the invisible tray slot until release.
+      if (drag?.lifted && drag.p.id === id) continue;
       button.hidden = !p.tray || p.g < 0 || (edges && !p.edges.includes(0));
       button.disabled = locks.includes(p.g);
       if ((button.hidden || button.disabled) && selected === id)
@@ -304,6 +318,49 @@ export function mount(state, playing, move) {
     top,
     drag,
     order = [];
+  function follow(e, x, y) {
+    const { b, locks } = state();
+    const { p } = drag;
+    x += drag.pullX || 0;
+    y += drag.pullY || 0;
+    const rect = canvas.getBoundingClientRect();
+    const half = zoom > 1 ? (n * scale) / zoom / 2 : Infinity;
+    const onTable =
+      Math.abs(e.clientX - rect.left - rect.width / 2) <
+        Math.min(half, rect.width / 2) &&
+      Math.abs(e.clientY - rect.top - rect.height / 2) <
+        Math.min(half, rect.height / 2);
+    const match =
+      onTable &&
+      !locks.includes(p.g) &&
+      magnet(
+        b,
+        p.id,
+        x,
+        y,
+        (g) => locks.includes(g) || drag.pending?.has(g),
+        Math.min(0.16, 12 / scale),
+      );
+    if (match) {
+      // Render immediately while the room server validates the join.
+      drag.pending ??= new Set();
+      for (const q of match.pieces) drag.pending.add(q.g);
+      floating.remove();
+      const shiftX = p.c + match.dx - x,
+        shiftY = p.r + match.dy - y;
+      drag.pullX = (drag.pullX || 0) + shiftX;
+      drag.pullY = (drag.pullY || 0) + shiftY;
+      x += shiftX;
+      y += shiftY;
+    }
+    drag.dx = x - p.x;
+    drag.dy = y - p.y;
+    if (match) move("snap", p.id, x, y);
+    if (match || performance.now() - last >= 100) {
+      last = performance.now();
+      move("cursor", p.id, x, y);
+    }
+  }
   // Keep the board centered. Fit distant groups when a save or teammate
   // comes from a differently shaped screen, including after rotation.
   let tableScale = Infinity;
@@ -355,19 +412,24 @@ export function mount(state, playing, move) {
     ctx.fillRect(0, 0, n, n);
     ctx.lineWidth = 1 / scale;
     const owners = new Map(state().owners);
-    const z = (p) => (p.g < 0 ? 0 : p.g === drag?.g || owners.has(p.g) ? 2 : 1);
+    const moving = (p) => p.g === drag?.g || drag?.pending?.has(p.g);
+    const z = (p) => (p.g < 0 ? 0 : moving(p) || owners.has(p.g) ? 2 : 1);
     order = b.slice().sort((a, b) => z(a) - z(b));
     for (const p of order) {
       const owner = owners.get(p.g),
         remote = cursors.get(owner);
       const held = remote && b[remote.id]?.g === p.g ? b[remote.id] : null;
-      const active = p.g === drag?.g && !locks.includes(p.g);
-      if (active && drag.lifted) continue;
+      const active = moving(p) && !locks.includes(p.g);
+      if (active && drag.lifted && !drag.pending) continue;
       if (p.tray && !active && !held) continue;
       ctx.save();
       ctx.translate(
-        p.x + (active ? drag.dx : held ? remote.x - held.x : 0),
-        p.y + (active ? drag.dy : held ? remote.y - held.y : 0),
+        active
+          ? drag.p.x + drag.dx + p.c - drag.p.c
+          : p.x + (held ? remote.x - held.x : 0),
+        active
+          ? drag.p.y + drag.dy + p.r - drag.p.r
+          : p.y + (held ? remote.y - held.y : 0),
       );
       ctx.globalAlpha = locks.includes(p.g) ? 0.86 : 1;
       ctx.save();
@@ -501,7 +563,7 @@ export function mount(state, playing, move) {
       y: e.clientY,
       ox,
       oy,
-      p,
+      p: p && { ...p },
       g: p?.g,
       dx: 0,
       dy: 0,
@@ -533,13 +595,8 @@ export function mount(state, playing, move) {
       y = e.clientY - drag.y;
     if (Math.hypot(x, y) > 6) drag.tap = false;
     if (drag.p) {
-      drag.dx = x / scale;
-      drag.dy = y / scale;
       drawer.classList.toggle("returning", overTray(e));
-      if (performance.now() - last >= 100) {
-        last = performance.now();
-        move("cursor", drag.p.id, drag.p.x + drag.dx, drag.p.y + drag.dy);
-      }
+      follow(e, drag.p.x + x / scale, drag.p.y + y / scale);
     } else if (zoom > 1 && !drag.tap) {
       ox = drag.ox + x;
       oy = drag.oy + y;

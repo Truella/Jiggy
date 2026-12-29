@@ -1,6 +1,6 @@
 import endpoint from "./endpoint.js";
 import { roster, lobby, podium } from "./room.js";
-import { board, drop, sizes, returnPieces, scatter } from "./engine.js";
+import { board, drop, snap, sizes, returnPieces, scatter } from "./engine.js";
 import { mount } from "./canvas.js";
 const $ = (s) => document.querySelector(s);
 const names = [
@@ -220,7 +220,7 @@ function closeDialog() {
 $("#close").onclick = closeDialog;
 $("#help").onclick = () =>
   modal(
-    "<h2>How to play</h2><p>Pick a picture and a grid size. Drag pieces onto the blank board. Pinch to zoom, then drag an empty area with one finger to pan. Use the eye for a movable reference. Expand the tray to select several pieces and send them to the board. Join pieces on the grid or in the space around it. The brush sweeps single pieces into the tray. Drag a group to the tray to separate it. The speaker toggles sound and vibration when a piece locks.</p><p>Choose Together for a shared puzzle, Race to finish first, or Timed for a timed contest. Share your room code with friends.</p>",
+    "<h2>How to play</h2><p>Pick a picture and a grid size. Drag pieces onto the blank board. Pinch to zoom, then drag an empty area with one finger to pan. Use the eye for a movable reference. Expand the tray to select several pieces and send them to the board. Drag matching edges close together and they snap into a group you can keep moving, even outside the grid. The brush sweeps single pieces into the tray. Drag a group to the tray to separate it. The speaker toggles sound and vibration when a piece locks.</p><p>Choose Together for a shared puzzle, Race to finish first, or Timed for a timed contest. Share your room code with friends.</p>",
   );
 dialog.oncancel = (e) => {
   cancelConnection?.();
@@ -739,6 +739,8 @@ function update(m) {
           if (type === "scatter") scatter(state.b, id);
           else returnPieces(state.b, type === "return" ? state.b[id].g : null);
           update(state);
+        } else if (type === "snap") {
+          if (snap(state.b, id, x, y)) update(state);
         } else if (type === "drop") {
           drop(state.b, id, x, y);
           if (state.b.every((p) => p.g < 0)) state.done = Date.now();

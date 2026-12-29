@@ -30,62 +30,80 @@ export function board(n, seed) {
   }
   return pieces;
 }
-export function drop(b, id, x, y, locked = () => false) {
+// A matching pair has the same offset from its solved position. Check
+// only true horizontal/vertical neighbors of the held section.
+export function magnet(b, id, x, y, locked = () => false, radius = 0.16) {
   const p = b[id],
     n = Math.sqrt(b.length);
-  if (!p || p.g < 0 || !Number.isFinite(x) || !Number.isFinite(y)) return 0;
-  const group = b.filter((q) => q.g === p.g);
-  let dx = x - p.c,
-    dy = y - p.r,
-    g = p.g;
-  if (Math.hypot(dx, dy) < 0.32) {
-    dx = dy = 0;
-    g = -1;
-  } else {
-    const near = b.find(
-      (q) =>
-        !q.tray &&
-        q.g >= 0 &&
-        q.g !== g &&
-        !locked(q.g) &&
-        Math.hypot(q.x - q.c - dx, q.y - q.r - dy) < 0.23 &&
-        group.some((t) => Math.abs(t.c - q.c) + Math.abs(t.r - q.r) === 1),
-    );
-    if (near) {
-      dx = near.x - near.c;
-      dy = near.y - near.r;
-      g = near.g;
+  if (!p || p.g < 0 || !Number.isFinite(x) || !Number.isFinite(y)) return;
+  const candidates = [];
+  let nearest,
+    distance = radius;
+  for (const q of b) {
+    if (q.tray || q.g < 0 || q.g === p.g || locked(q.g)) continue;
+    const dx = q.x - q.c,
+      dy = q.y - q.r;
+    const gap = Math.hypot(x - p.c - dx, y - p.r - dy);
+    if (gap >= radius * 2) continue;
+    if (!(
+      (q.c > 0 && b[q.id - 1].g === p.g) ||
+      (q.c < n - 1 && b[q.id + 1].g === p.g) ||
+      b[q.id - n]?.g === p.g ||
+      b[q.id + n]?.g === p.g
+    ))
+      continue;
+    candidates.push(q);
+    if (gap < distance) {
+      nearest = q;
+      distance = gap;
     }
   }
-  // The table extends a board width past each edge. Keep the same logical
-  // coordinates for different screen shapes and for saved games.
-  if (
-    group.some(
-      (q) =>
-        q.c + dx < -n ||
-        q.r + dy < -n ||
-        q.c + dx > 2 * n - 1 ||
-        q.r + dy > 2 * n - 1,
-    )
-  )
-    return 0;
-  if (g >= 0 && g !== p.g) {
-    // A bridging piece can join more than one existing section.
-    const joined = new Set([p.g, g]);
-    for (const q of b) {
-      if (q.tray || q.g < 0 || joined.has(q.g) || locked(q.g)) continue;
-      if (
-        Math.hypot(q.x - q.c - dx, q.y - q.r - dy) < 0.23 &&
-        group.some((t) => Math.abs(t.c - q.c) + Math.abs(t.r - q.r) === 1)
-      )
-        joined.add(q.g);
-    }
-    for (const q of b)
-      if (!q.tray && q.g !== p.g && joined.has(q.g)) group.push(q);
-  }
-  for (const q of group)
+  if (!nearest) return;
+  const dx = nearest.x - nearest.c,
+    dy = nearest.y - nearest.r;
+  const groups = new Set([p.g]);
+  // A bridging piece can connect several already assembled sections.
+  for (const q of candidates)
+    if (Math.hypot(q.x - q.c - dx, q.y - q.r - dy) < radius) groups.add(q.g);
+  const pieces = b.filter((q) => groups.has(q.g));
+  if (!fits(pieces, dx, dy, n)) return;
+  return { pieces, dx, dy, g: p.g };
+}
+function fits(pieces, dx, dy, n) {
+  return pieces.every(
+    (q) =>
+      q.c + dx >= -n &&
+      q.r + dy >= -n &&
+      q.c + dx <= 2 * n - 1 &&
+      q.r + dy <= 2 * n - 1,
+  );
+}
+function place({ pieces, dx, dy, g }) {
+  for (const q of pieces)
     Object.assign(q, { x: q.c + dx, y: q.r + dy, tray: false, g });
-  return g < 0 ? group.length : 0;
+}
+// Preserve the held group ID so the drag and multiplayer lock remain valid.
+export function snap(b, id, x, y, locked) {
+  const match = magnet(b, id, x, y, locked);
+  if (!match) return false;
+  place(match);
+  return true;
+}
+export function drop(b, id, x, y, locked = () => false) {
+  const p = b[id];
+  if (!p || p.g < 0 || !Number.isFinite(x) || !Number.isFinite(y)) return 0;
+  const pieces = b.filter((q) => q.g === p.g);
+  const dx = x - p.c,
+    dy = y - p.r;
+  if (Math.hypot(dx, dy) < 0.32) {
+    place({ pieces, dx: 0, dy: 0, g: -1 });
+    return pieces.length;
+  }
+  const match = magnet(b, id, x, y, locked, 0.23);
+  if (match) place(match);
+  else if (fits(pieces, dx, dy, Math.sqrt(b.length)))
+    place({ pieces, dx, dy, g: p.g });
+  return 0;
 }
 
 // Only a deliberate drag to the tray can separate a joined section.

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sizes, board, drop } from "./public/engine.js";
+import { sizes, board, drop, snap } from "./public/engine.js";
 for (const n of sizes)
   test(n + "x" + n + " matching edges, groups, scoring and completion", () => {
     const b = board(n, 42);
@@ -65,3 +65,27 @@ test("Off-grid bridges survive sweeping and score only on placement", () => {
     assert.equal(drop(b, 1, 1, 0), 3);
   }
 });
+
+for (const n of sizes)
+  test("Magnetic joins during a drag, " + n + "x" + n, () => {
+    const b = board(n, 42);
+    drop(b, 0, -1, 0);
+    assert.equal(snap(b, 1, 0.17, 0), false);
+    assert.equal(
+      snap(b, 1, 0.1, 0, (g) => g === b[0].g),
+      false,
+    );
+    assert.equal(snap(b, n + 1, 0, 1), false); // diagonal
+    assert.equal(snap(b, 1, -1, 1), false); // wrong side
+    assert.equal(snap(b, 1, 0.1, 0), true);
+    assert.equal(b[0].g, 1);
+    assert.equal(b[1].x, 0);
+    returnPieces(b);
+    assert.ok(!b[0].tray && !b[1].tray);
+    drop(b, 2, 2, -1);
+    // Drag by the far end, joining at the opposite end.
+    assert.equal(snap(b, 0, 0, -0.92), true);
+    assert.equal(b[2].g, 1);
+    assert.equal(drop(b, 0, 0, 0), 3);
+    assert.equal(snap(b, n, 0, 1), false);
+  });

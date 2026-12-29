@@ -40,17 +40,34 @@ def check_table():
   else: X-=s
   p.mouse.move(x,y);p.mouse.down();p.mouse.move(x,y-16)
   assert p.locator('.lifting').evaluate('e=>getComputedStyle(e).opacity')=='0'
-  p.mouse.move(X,Y,steps=4)
-  box=p.locator('.liftedPiece').bounding_box()
-  assert abs(box['x']+box['width']/2-X)<2 and abs(box['y']+box['height']/2-Y)<2
+  if i==3:
+   p.mouse.move(X-8,Y,steps=4)
+   assert not p.locator('.liftedPiece').count()
+   assert p.inner_text('#progress')=='0 / 9'
+   p.mouse.move(X-8,Y+s*0.45,steps=4)
+  else:
+   p.mouse.move(X,Y,steps=4)
+   box=p.locator('.liftedPiece').bounding_box()
+   assert abs(box['x']+box['width']/2-X)<2 and abs(box['y']+box['height']/2-Y)<2
   p.mouse.up()
   assert not p.locator('.liftedPiece').count()
  assert p.locator('#tray button:visible').count()==6
  p.click('#brush')
  assert p.locator('#tray button:visible').count()==7
  assert p.inner_text('#progress')=='0 / 9'
- drag(p,dict(x=-1,y=0,c=0,r=0,tray=False))
+ drag(p,dict(x=-1,y=0.45,c=0,r=0,tray=False))
  assert p.inner_text('#progress')=='2 / 9'
+ # Start with two separate pieces already on the table.
+ for i in [1,4]:
+  x,y,X,Y=points(p,dict(id=i,c=1,r=i//3,tray=True))
+  p.mouse.click(x,y)
+  p.mouse.click(X-s,Y+(i//3)*s)
+ p.mouse.move(X-s,Y+s);p.mouse.down()
+ p.mouse.move(X-s,Y+6,steps=5)
+ p.mouse.move(X,Y+6,steps=5)
+ assert p.inner_text('#progress')=='2 / 9'
+ p.mouse.up()
+ assert p.inner_text('#progress')=='4 / 9'
  p.close()
  print('Tray lift, off-grid assembly, sweep and group placement passed')
 check_table()

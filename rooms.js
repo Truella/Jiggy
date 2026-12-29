@@ -1,4 +1,11 @@
-import { board, drop, sizes, scatter, returnPieces } from "./public/engine.js";
+import {
+  board,
+  drop,
+  snap,
+  sizes,
+  scatter,
+  returnPieces,
+} from "./public/engine.js";
 function resetBoards(r) {
   r.seed = Date.now();
   for (const [i, p] of r.players.entries()) {
@@ -160,6 +167,15 @@ function play(r, p, m, now, sync) {
   if (m.type === "grab" && !r.locks.has(key)) {
     release(r, p);
     r.locks.set(key, { player: p, g, until: now + 15000 });
+  } else if (m.type === "snap") {
+    const held = r.locks.get(key);
+    if (
+      held?.player !== p ||
+      held.until <= now ||
+      !snap(p.b, m.id, m.x, m.y, locked)
+    )
+      return;
+    held.until = now + 15000;
   } else if (
     ["drop", "return", "cancel"].includes(m.type) &&
     r.locks.get(key)?.player === p &&

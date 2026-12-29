@@ -61,8 +61,19 @@ def play(browser, mode):
         x = box["x"] + box["width"]/2 - 2*cell
         y = box["y"] + box["height"]/2 - cell
         for count, (piece, row) in enumerate([(1, 0), (4, 1), (9, 2)], 1):
-            host.get_by_role("button", name=f"Piece {piece}", exact=True).click()
-            host.mouse.click(x, y + row*cell)
+            button = host.get_by_role("button", name=f"Piece {piece}", exact=True)
+            if piece == 4:
+                button.scroll_into_view_if_needed()
+                pos = button.bounding_box()
+                host.mouse.move(pos["x"] + pos["width"]/2, pos["y"] + pos["height"]/2)
+                host.mouse.down()
+                host.mouse.move(x+6, y+cell, steps=5)
+                # The guest sees the join before the host releases the pointer.
+                expect(guest.locator("#tray button:visible")).to_have_count(7)
+                host.mouse.up()
+            else:
+                button.click()
+                host.mouse.click(x, y + row*cell)
             expect(guest.locator("#tray button:visible")).to_have_count(9-count)
         guest.click("#brush")
         expect(host.locator("#tray button:visible")).to_have_count(7)

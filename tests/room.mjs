@@ -101,8 +101,16 @@ try {
     [3, 3, 0],
   ]) {
     send(host, "grab", { id });
+    if (id === 2) {
+      send(host, "snap", { id, x: x + 0.09, y });
+      await until(() => {
+        const { b, locks } = clients[1].state;
+        return b[1].g === b[2].g && locks.includes(id);
+      });
+      assert.equal(clients[1].state.scores[0].score, 1);
+    }
     send(host, "drop", { id, x, y });
-    await until(() => !host.state.b[id].tray);
+    await until(() => !host.state.b[id].tray && !host.state.owners.length);
   }
   send(clients[1], "sweep");
   await until(() =>
