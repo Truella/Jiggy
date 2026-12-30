@@ -159,6 +159,7 @@ sockets.on("connection", (ws, req) => {
         r = makeRoom(code, m, now);
         rooms.set(code, r);
       }
+      expire(r, now, sync);
       const result = addPlayer(r, m);
       if (typeof result === "string") return fail(result);
       p = result;
@@ -176,7 +177,7 @@ sockets.on("connection", (ws, req) => {
     roomLog(req, "closed_" + code);
     clearTimeout(joinTimeout);
     if (!p || p.ws !== ws) return;
-    disconnect(r, p, Date.now());
+    disconnect(r, p, Date.now(), code === 4003);
     sync(r);
   });
 });

@@ -24,7 +24,9 @@ export function roster(el, m, send) {
     row.children[0].textContent = Array.from(name)[0].toUpperCase();
     row.children[1].textContent = name + (i === m.me ? " (you)" : "");
     row.children[2].textContent = !online
-      ? "Away"
+      ? !m.start && !i
+        ? "Host · away"
+        : "Away"
       : m.start
         ? score + " · " + Math.floor(fraction * 100) + "%"
         : !i
@@ -32,7 +34,7 @@ export function roster(el, m, send) {
           : ready
             ? "Ready"
             : "Waiting";
-    if (!m.start && m.scores[i].loading)
+    if (online && !m.start && m.scores[i].loading)
       row.children[2].textContent = "Loading…";
     if (m.start && m.mode === "Together" && online)
       row.children[2].textContent = score + (score === 1 ? " pc" : " pcs");
@@ -61,7 +63,7 @@ export function lobby(m, send, modal, art) {
         m.code +
         "</h2><div id=settings></div><div class=invite><button id=copy>Copy invite link</button><button id=qr>QR code</button></div><div id=scan></div><h3>Players · " +
         m.scores.length +
-        "/8</h3><div id=guests></div>" +
+        "/8</h3><div id=guests></div><p id=hostStatus role=status hidden>Waiting for the host to reconnect. The next player takes over after 90 seconds.</p>" +
         (host
           ? "<button class=primary id=start>Start game</button>"
           : "<button class=primary id=ready></button>") +
@@ -69,6 +71,7 @@ export function lobby(m, send, modal, art) {
     );
   $(".lobby h3").textContent = "Players · " + m.scores.length + "/8";
   roster($("#guests"), m, send);
+  $("#hostStatus").hidden = m.scores[0].online;
   if (!reuse && navigator.share) {
     const share = document.createElement("button");
     share.textContent = "Share invite";

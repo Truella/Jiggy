@@ -108,3 +108,51 @@ test("Picture readiness and revision recovery preserve a shared 400-piece board"
   assert.equal(revision, 1);
   assert.deepEqual(client, host.b);
 });
+
+test("A lobby host can return before handoff and guests cannot take control", () => {
+  const r = makeRoom("ABCDEF", { mode: "Together", img: 1, n: 3 }, 1);
+  const join = (name) =>
+    Object.assign(addPlayer(r, { name, token: name }), { ws: {} });
+  const host = join("Host");
+  const guest = join("Guest");
+  const sync = () => {};
+  disconnect(r, host, 100);
+  play(
+    r,
+    guest,
+    { type: "settings", mode: "Race", n: 3, minutes: 1 },
+    200,
+    sync,
+  );
+  play(r, guest, { type: "start" }, 300, sync);
+  assert.equal(r.mode, "Together");
+  assert.ok(!r.start);
+  expire(r, 90099, sync);
+  assert.equal(join("Host"), host);
+  expire(r, 90100, sync);
+  assert.deepEqual(r.players, [host, guest]);
+  disconnect(r, host, 91000);
+  let updates = 0;
+  expire(r, 181000, () => updates++);
+  assert.equal(updates, 1);
+  assert.deepEqual(r.players, [guest]);
+  join("Host");
+  assert.equal(r.players[0], guest);
+  disconnect(r, guest, 182000, true);
+  assert.equal(r.players[0].name, "Host");
+});
+
+test("Full takes precedence over started for new players only", () => {
+  const r = makeRoom("ABCDEF", { mode: "Together", img: 1, n: 3 }, 1);
+  const join = (token) => addPlayer(r, { name: token, token });
+  const host = join("Host");
+  join("Guest");
+  r.start = 100;
+  assert.equal(join("Late"), "Already playing");
+  r.start = 0;
+  for (let i = 2; i < 8; i++) join(String(i));
+  assert.equal(join("Late"), "Room full");
+  r.start = 100;
+  assert.equal(join("Late"), "Room full");
+  assert.equal(join("Host"), host);
+});

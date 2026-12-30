@@ -140,7 +140,7 @@ function play(r, p, m, now, sync) {
     sync(r);
     return;
   }
-  const host = r.players.find((q) => q.ws);
+  const host = r.start ? r.players.find((q) => q.ws) : r.players[0];
   if (m.type === "rematch" && r.done && p === host) {
     // A returning guest still needs to confirm if they reopen the lobby.
     r.previousRound = r.players.map((q) => q.token);
@@ -297,6 +297,11 @@ function play(r, p, m, now, sync) {
 }
 function expire(r, now, sync) {
   let dirty = false;
+  if (r.hostUntil && now >= r.hostUntil) {
+    delete r.hostUntil;
+    if (!r.start && !r.players[0]?.ws) r.players.shift();
+    dirty = true;
+  }
   for (const [k, v] of r.locks)
     if (v.until <= now) {
       r.locks.delete(k);
@@ -308,10 +313,14 @@ function expire(r, now, sync) {
   }
   if (dirty) sync(r);
 }
-function disconnect(r, p, now) {
+const HOST_GRACE_MS = 90_000;
+function disconnect(r, p, now, left = false) {
   p.ws = null;
   release(r, p);
-  if (!r.start) r.players.splice(r.players.indexOf(p), 1);
+  if (!r.start) {
+    if (!left && p === r.players[0]) r.hostUntil = now + HOST_GRACE_MS;
+    else r.players.splice(r.players.indexOf(p), 1);
+  }
   if (!r.players.some((q) => q.ws)) r.empty = now;
 }
 function addPlayer(r, m) {
@@ -325,12 +334,9 @@ function addPlayer(r, m) {
     previous.serializeAttachment?.(null);
     previous.close(4001, "Room moved to another tab");
   }
-  if (!found && (r.start || r.players.length >= 8))
-    return !m.patches
-      ? "Room full or in progress"
-      : r.start
-        ? "Already playing"
-        : "Room full";
+  if (!found && r.players.length >= 8) return "Room full";
+  if (!found && r.start) return "Already playing";
+  if (found && found === r.players[0]) delete r.hostUntil;
   const p = found || {
     name: m.name.trim().slice(0, 18) || "Guest " + (r.players.length + 1),
     token: m.token,

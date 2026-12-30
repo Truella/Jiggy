@@ -244,8 +244,12 @@ for mode in ['Together','Race','Timed']:
   b.click('#brush')
   a.wait_for_function('pieces.every(p=>p.tray)')
   assert b.evaluate('msg.scores[1].score')==0
-  b.evaluate('peer.close()')
-  a.wait_for_function('!msg.scores[1].online')
+  b.evaluate("""window.oldPeer=peer;window.recoveryShown=false;
+    new MutationObserver(()=>{if(document.querySelector('#recoverStatus'))recoveryShown=true})
+      .observe(document.querySelector('#content'),{childList:true});
+    peer.close()""")
+  b.wait_for_function('peer!==oldPeer && peer.readyState===1 && !document.querySelector("#game").inert')
+  assert not b.evaluate('recoveryShown')
   a.wait_for_function('msg.scores[1].online')
   b.wait_for_selector('dialog',state='hidden')
   b.wait_for_selector('#tray button')
@@ -263,7 +267,7 @@ for mode in ['Together','Race','Timed']:
  a.wait_for_selector('#start:disabled')
  b.click('#ready')
  a.wait_for_selector('#start:enabled')
- a.close();b.wait_for_selector('#start')
+ a.click('#close');b.wait_for_selector('#start');a.close()
  b.click('#qr');b.wait_for_selector('#scan svg')
  b.close()
 p=page()

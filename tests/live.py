@@ -17,7 +17,7 @@ if cloudflare:
 
 def play(browser, mode):
     mobile = dict(viewport=dict(width=390, height=844), is_mobile=True, has_touch=True)
-    host = browser.new_page(**mobile) if mode == "Race" else browser.new_page()
+    host = browser.new_page(**mobile) if mode == "Race" else browser.new_context().new_page()
     guest = browser.new_context().new_page()
     for page in (host, guest):
         page.on("pageerror", lambda err: print("::warning::Browser error " + str(err).splitlines()[0][:180]))
@@ -42,6 +42,16 @@ def play(browser, mode):
     expect(guest.locator("#ready")).to_contain_text("Undo")
     expect(host.locator("#start")).to_be_enabled()
     if mode == "Together":
+        context, invite = host.context, host.url
+        host.close()
+        expect(guest.locator("#hostStatus")).to_be_visible(timeout=12000)
+        expect(guest.locator("#start")).to_have_count(0)
+        host = context.new_page()
+        host.goto(invite, wait_until="domcontentloaded")
+        expect(host.locator("#start")).to_be_enabled()
+        expect(host.locator("#guests .player")).to_have_count(2)
+        expect(guest.locator("#hostStatus")).to_be_hidden()
+        print("::notice::Host recovered the lobby after losing the tab")
         previous = guest
         guest = previous.context.new_page()
         guest.goto(host.url, wait_until="domcontentloaded")
@@ -56,6 +66,11 @@ def play(browser, mode):
         page.wait_for_selector("#countdown", state="hidden")
     remaining = list(range(9))
     if mode == "Together":
+        late = browser.new_page()
+        late.goto(invite, wait_until="domcontentloaded")
+        late.click("#enter")
+        expect(late.locator("#codeError")).to_contain_text("game has started")
+        late.close()
         box = host.locator(".stage canvas").bounding_box()
         cell = min(box["width"], box["height"]) / 3.2
         x = box["x"] + box["width"]/2 - 2*cell
@@ -115,7 +130,7 @@ def play(browser, mode):
     guest.click("#ready")
     expect(host.locator("#start")).to_be_enabled()
     print(f"::notice::{mode} passed auto-ready, matching results and manual rematch confirmation")
-    host.close()
+    host.context.close()
     guest.context.close()
 
 

@@ -90,7 +90,19 @@ export class PuzzleRoom extends DurableObject {
         });
     }
     // A runtime restart can drop every connection without a close event.
-    if (this.room && !this.room.empty && !this.room.players.some((p) => p.ws)) {
+    const r = this.room;
+    if (
+      r &&
+      !r.start &&
+      r.players.some((p, i) => !p.ws && (i || !r.hostUntil))
+    ) {
+      const now = Date.now();
+      for (const p of [...r.players].reverse())
+        if (!p.ws && (p !== r.players[0] || !r.hostUntil))
+          disconnect(r, p, now);
+      this.save();
+      this.schedule();
+    } else if (r && !r.empty && !r.players.some((p) => p.ws)) {
       this.room.empty = Date.now();
       this.save();
     }
@@ -124,6 +136,7 @@ export class PuzzleRoom extends DurableObject {
     for (const { a } of this.clients.values())
       if (!a.token) at = Math.min(at, a.deadline);
     if (r) {
+      if (r.hostUntil) at = Math.min(at, r.hostUntil);
       if (r.end && !r.done) at = Math.min(at, r.end);
       for (const l of r.locks.values()) at = Math.min(at, l.until);
       at = Math.min(
@@ -219,13 +232,13 @@ export class PuzzleRoom extends DurableObject {
         this.room = makeRoom(a.code, m, now);
       }
       const r = this.room;
+      expire(r, now, () => this.broadcast());
       const p = addPlayer(r, m);
       if (typeof p === "string") return fail(p);
       a.token = p.token;
       ws.serializeAttachment(a);
       p.ws = ws;
       r.empty = 0;
-      expire(r, now, () => {});
       return this.broadcast();
     }
     const r = this.room;
@@ -243,14 +256,14 @@ export class PuzzleRoom extends DurableObject {
       }
     }
   }
-  webSocketClose(ws) {
+  webSocketClose(ws, code) {
     // Complete the closing handshake so browser reconnects start immediately.
     if (ws.readyState === 2) ws.close(1000);
     this.clients.delete(ws);
     const r = this.room;
     const p = r?.players.find((q) => q.ws === ws);
     if (!p) return;
-    disconnect(r, p, Date.now());
+    disconnect(r, p, Date.now(), code === 4003);
     this.broadcast();
   }
   webSocketError(ws) {

@@ -233,6 +233,7 @@ for (const [id, label, symbol] of [
 }
 const dialog = $("dialog");
 function modal(html) {
+  $("#close").ariaLabel = "Close";
   $("#content").innerHTML = html;
   dialog.showModal();
 }
@@ -278,7 +279,15 @@ $("#help").onclick = () => {
   show();
   supportLink();
 };
+function leaveLobby() {
+  if (socket?.readyState === 1) {
+    socket.onclose = null;
+    socket.close(4003, "Left lobby");
+  }
+  location.href = "/";
+}
 dialog.oncancel = (e) => {
+  if ($("dialog .lobby") && !state?.start) return leaveLobby();
   cancelConnection?.();
   if ((socket || state?.code) && !view) location.href = "/";
 };
@@ -645,8 +654,22 @@ function connect(options, name = $("#nick").value, previousToken) {
           timeout / 1000 +
           " seconds. Check your connection and try again.";
   }
+  // Keep the current screen visible during quick reconnects. Pause input
+  // until the server confirms the seat and sends a fresh board.
+  let recoveryTimer;
+  function finishRecovery() {
+    if (!reconnecting) return;
+    clearTimeout(recoveryTimer);
+    $("#game").inert = $("#content").inert = false;
+    view?.destroy();
+    view = null;
+  }
   if (reconnecting) {
-    reconnectScreen();
+    $("#game").inert = $("#content").inert = true;
+    recoveryTimer = setTimeout(() => {
+      $("#content").inert = false;
+      reconnectScreen();
+    }, 1500);
     $("#close").onclick = () => (location.href = "/");
   } else {
     cancelConnection?.();
@@ -684,6 +707,7 @@ function connect(options, name = $("#nick").value, previousToken) {
     submit.scrollIntoView({ block: "nearest" });
   }
   function stop() {
+    finishRecovery();
     clearTimeout(timer);
     clearTimeout(hint);
     if (ws) {
@@ -794,17 +818,10 @@ function connect(options, name = $("#nick").value, previousToken) {
         return;
       }
       if (established) {
-        view?.destroy();
-        view = null;
-        reconnectScreen();
-        $("#close").onclick = () => (location.href = "/");
-        setTimeout(() => {
-          // A background tab may only notice a lost connection after a
-          // different tab has taken over. Do not reclaim it automatically.
-          const current = rememberedSeat(state.code);
-          if (current && current.owner !== ref) return location.replace("/");
-          connect({ code: state.code }, name, token);
-        }, 1500);
+        // Never take a seat back from a newer tab during automatic recovery.
+        const current = rememberedSeat(state.code);
+        if (current && current.owner !== ref) return location.replace("/");
+        connect({ code: state.code }, name, token);
         return;
       }
       if (!navigator.onLine)
@@ -873,25 +890,24 @@ function connect(options, name = $("#nick").value, previousToken) {
         write(seatKey(options.code));
         if (seats[0]?.code === options.code) $("#rejoin")?.remove();
       }
+      const message =
+        m.error === "Room not found"
+          ? "Room not found. Check the code with your host."
+          : m.error === "Already playing"
+            ? "This game has started. Ask the host for a rematch."
+            : m.error === "Room full"
+              ? "Game full. All 8 seats are taken."
+              : null;
       if (!reconnecting && options.code) {
         stop();
-        const message =
-          m.error === "Room not found"
-            ? "Room not found. Check the code with your host."
-            : m.error === "Already playing"
-              ? "This game has started. Ask the host for a rematch."
-              : m.error === "Room full"
-                ? "All 8 seats are taken. Try another room."
-                : m.error === "Room full or in progress"
-                  ? "This room is full or already playing. Try another code."
-                  : m.error;
-        return join(options.code, name, message);
+        return join(options.code, name, message || m.error);
       }
-      if (reconnecting && m.error === "Room not found") {
+      if (message) {
         stop();
         modal(
-          '<p>This room has closed. Create a new room to play again.</p><a href="/">Back to library</a>',
+          '<p role="alert" id="roomError"></p><a href="/">Back to library</a>',
         );
+        $("#roomError").textContent = message;
         return;
       }
       return failed(m.error);
@@ -925,6 +941,7 @@ function connect(options, name = $("#nick").value, previousToken) {
       return;
     }
     if (!established) {
+      finishRecovery();
       established = true;
       name = m.scores[m.me].name;
       if (
@@ -943,7 +960,7 @@ function connect(options, name = $("#nick").value, previousToken) {
       clearTimeout(timer);
       clearTimeout(hint);
       cancelConnection = undefined;
-      dialog.close();
+      if (m.start || !$("dialog .lobby")) dialog.close();
     }
     offset = m.now - Date.now();
     if (!m.b) m.b = state.b;
@@ -1048,7 +1065,8 @@ function update(m) {
     view = null;
     lobby(m, send, modal, art);
     if (promoted) notice("The host left. You’re now hosting this room.");
-    $("#close").onclick = () => (location.href = "/");
+    $("#close").ariaLabel = "Leave room";
+    $("#close").onclick = leaveLobby;
     return;
   }
   if (!view) {

@@ -1,4 +1,4 @@
-const name = "jiggy-v20";
+const name = "jiggy-v21";
 self.oninstall = (e) =>
   e.waitUntil(
     caches
