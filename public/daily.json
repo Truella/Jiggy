@@ -273,5 +273,60 @@
     "license": "CC-BY-SA-4.0",
     "date": "2027-01-01",
     "hash": "ce161e0d1d35cc2d"
+  },
+  {
+    "name": "Heart latex balloons",
+    "author": "Qualatex Balloons, Hedstrom Bouncy Balls, Intex Beach Balls",
+    "tags": [
+      "Colors"
+    ],
+    "source": "https://commons.wikimedia.org/?curid=67889377",
+    "license": "CC-BY-SA-4.0",
+    "date": "2027-01-02",
+    "hash": "18b0b0d19d98c86c"
+  },
+  {
+    "name": "Bicycle museum in tokyo",
+    "author": "Tum79",
+    "tags": [
+      "Objects"
+    ],
+    "source": "https://commons.wikimedia.org/?curid=196420813",
+    "license": "CC0",
+    "date": "2027-01-02",
+    "hash": "fef8c3cffef27a3a"
+  },
+  {
+    "name": "Schiaparelli's excavations - Theban region, Valley o",
+    "author": "Commons",
+    "tags": [
+      "Nature"
+    ],
+    "source": "https://commons.wikimedia.org/?curid=158409384",
+    "license": "CC0",
+    "date": "2027-01-02",
+    "hash": "63624c4410958952"
+  },
+  {
+    "name": "Polynesian flying fox (Pteropus tonganus) in flight ",
+    "author": "Charles J. Sharp",
+    "tags": [
+      "Animals"
+    ],
+    "source": "https://commons.wikimedia.org/?curid=154972563",
+    "license": "CC-BY-SA-4.0",
+    "date": "2027-01-02",
+    "hash": "6f6fe3e1e1f1b1d9"
+  },
+  {
+    "name": "\"Lotus, Pagoda\" lamp MET DP257687",
+    "author": "Tiffany Studios",
+    "tags": [
+      "Travel"
+    ],
+    "source": "https://commons.wikimedia.org/?curid=58744156",
+    "license": "CC0",
+    "date": "2027-01-02",
+    "hash": "0771f0aa4b03f0f0"
   }
 ]
